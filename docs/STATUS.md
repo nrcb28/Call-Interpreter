@@ -39,3 +39,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 
 ## 0.3 — salida vocal propia
 - Android TTS offline genérico ES/EN, confirmación por texto/turno, anuncio audible y sustitución temporal de PCM TX solo en VoIP propio. Interrupción en UI, silencio y salida de Activity; sintetización no disponible en Google Teléfono. Pendiente validación con dos teléfonos. No es Voice Twin personalizado.
+
+- Historial opcional: una instantánea de texto manual, AES-256-GCM/Keystore con autenticación de credencial del dispositivo, escritura atómica, noBackup y borrado de clave. No se guarda audio ni se guarda automáticamente; pendiente validación de autenticación en API 29+. Si el bloqueo se modifica y la clave queda invalidada, puede requerir borrar la copia.

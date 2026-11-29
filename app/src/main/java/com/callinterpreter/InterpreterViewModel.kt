@@ -41,6 +41,10 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             message="Glosario temporal actualizado.")
     }
     fun removeGlossary(entry:GlossaryEntry){invalidate();state=state.copy(glossary=state.glossary-entry)}
+    fun historyText():String=state.history.joinToString("\n\n"){turn->
+        (if(turn.speaker==Speaker.LOCAL)"LOCAL" else "REMOTE")+" ["+turn.source+"]\n"+turn.original+
+            turn.translations.entries.joinToString(""){ "\n["+it.key+"] "+it.value }
+    }
     fun notes(){if(state.active)state=state.copy(notes=SessionNotes.extract(state.history,state.native))}
     fun clearNotes(){state=state.copy(notes=emptyList())}
     fun diagnostics():String = org.json.JSONObject().apply {
@@ -106,7 +110,9 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun delete(tag:String) {
-        if(state.active) return
+        if(state.active || LiveStore.state.value.session!=null || VoipServiceStore.isActive()) {
+            state=state.copy(message="Finaliza la sesión de audio antes de eliminar modelos.");return
+        }
         launchTask {
             engine.remove(tag)
             state=state.copy(models=state.models+(tag to engine.ready(tag)),message="Estado actualizado.")
