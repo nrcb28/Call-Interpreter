@@ -46,6 +46,7 @@ android {
     sourceSets["main"].java.srcDir(if (enableNano) "src/nano/kotlin" else "src/noNano/kotlin")
     namespace = "com.callinterpreter"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = "com.callinterpreter"
         minSdk = 29

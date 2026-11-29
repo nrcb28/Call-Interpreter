@@ -7,13 +7,14 @@ on:
       - 'app/**'
       - 'core/**'
       - 'tools/check_apk_native.py'
+      - 'tools/prepare_android_sdk.sh'
       - '**.gradle.kts'
       - '.github/workflows/full-apk.yml'
 permissions:
   contents: read
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -40,9 +41,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - if: matrix.profile == 'whisper' || matrix.profile == 'full-experimental'
-        run: sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Prepare Android SDK (reuse preinstalled packages)
+        run: bash tools/prepare_android_sdk.sh
+      - name: Prepare native SDK tools
+        if: matrix.profile == 'whisper' || matrix.profile == 'full-experimental'
+        run: bash tools/prepare_android_sdk.sh --native
       - name: Fetch and verify optional Pocket runtime
         if: matrix.profile == 'full-experimental'
         run: |

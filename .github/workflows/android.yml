@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: bash tools/prepare_android_sdk.sh
       - name: Build, lint and unit tests
         run: gradle --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Inspect native ABI and page alignment (alpha report)
@@ -46,7 +46,7 @@ jobs:
             core/build/reports/tests/
             app/build/reports/
   backend-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
       - run: cd caption_server && python -m pytest -q test_server.py test_security.py
   nano-experimental:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableNano=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -80,7 +80,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
   whisper-experimental:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +91,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - run: bash tools/prepare_android_sdk.sh --native
       - run: gradle -PenableWhisper=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -99,7 +99,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
   telecom-experimental:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -110,7 +110,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableTelecom=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -118,7 +118,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
   webrtc-experimental:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -129,14 +129,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableWebRtc=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: call-interpreter-webrtc-experimental
           path: app/build/outputs/apk/debug/*.apk
   sip-lab:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -147,7 +147,7 @@ jobs:
       - run: cd sip_lab && npm run build
   pocket-experimental:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -158,7 +158,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - name: Fetch and verify optional runtime
         run: |
           mkdir -p app/libs
@@ -171,7 +171,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
   lite-verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -182,7 +182,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableVosk=false --no-daemon :core:test :app:lintDebug :app:assembleDebug
       - name: Strict native alignment in Lite
         run: |
@@ -197,7 +197,7 @@ jobs:
           if-no-files-found: error
   emulator-smoke:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -212,7 +212,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -232,7 +232,7 @@ jobs:
           path: app/build/reports/androidTests/
 
   offline-strict:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -243,7 +243,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PstrictOffline=true --no-daemon :core:test :app:lintDebug :app:assembleDebug
       - name: Check final APK permissions
         run: |
