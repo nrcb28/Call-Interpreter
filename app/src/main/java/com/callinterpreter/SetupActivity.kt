@@ -115,7 +115,7 @@ class SetupActivity:ComponentActivity(){
                             OutlinedButton(onClick={openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
                             TextButton(onClick=::refresh){Text("Actualizar estado")}
                             if(notice.isNotBlank())Text(notice)
-                            Text("No se piden contactos, SMS, registro de llamadas, accesibilidad ni captura de pantalla. No desactives protecciones del sistema.",style=MaterialTheme.typography.bodySmall)
+                            Text("No se piden contactos, SMS, registro de llamadas ni captura de pantalla. El adaptador experimental de subtítulos solicita accesibilidad por separado, solo si decides probarlo. No desactives protecciones del sistema.",style=MaterialTheme.typography.bodySmall)
                         }
                         2->{
                             SectionHeading("Modelos y voz","Prepara solo los idiomas que necesitas. La descarga es opcional; no se envía conversación.")

@@ -64,3 +64,5 @@ Record actual device/OS/model version and pass/fail; never report planned result
 CallReadinessTest covers absent engine, unknown/absent MT, pending check, ready case, consent and explicit degraded connection. Hardware and runtime readiness can still change after the check.
 
 Native phone guide: ACTION_DIAL explicitly opens Google Phone if available, otherwise default dialer; no phone number, no automatic call, no dialer-role change. Verify native instructions and fallback on non-Pixel Android. Test second-device acoustic interpretation only with informed participants; no claim of cellular capture on the same device.
+
+0.6.8: test native caption opt-in, restricted service denial, inactive and non-call events ignored, metadata-only candidate search, exact package/id and sensitive/editable/password rejection, separate read authorization, PiP exit, lock, call end, expiry, model absent, local text selection ACTION_PROCESS_TEXT, manual reply copy. Candidate IDs intentionally unverified; absence is unsupported, never expand to other app trees or bypass protections. No claim of live compatibility before physical Nothing test.

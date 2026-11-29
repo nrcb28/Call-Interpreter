@@ -79,6 +79,7 @@ class CallHelpActivity:ComponentActivity(){
                     TextButton(onClick={official("https://support.google.com/pixelphone/answer/16477051?hl=es")}){Text("Guía oficial de traducción de llamadas Pixel")}
                 }
                 SectionHeading("Alternativa con dos dispositivos","Si tu móvil no dispone de traducción nativa, puedes probar una llamada en altavoz en un teléfono y usar el intérprete presencial de Call Interpreter en otro dispositivo, con conocimiento y consentimiento de todos los participantes. Es reconocimiento acústico ambiental, no acceso digital al audio de la llamada. La calidad depende del ruido, volumen y modelos; no sustituye la traducción nativa ni transmite respuestas automáticamente.")
+                FeatureTile("Subtítulos nativos · prueba local","Adaptador limitado, depende de vistas accesibles que Android exponga",R.drawable.ic_ci_translate){open(Intent(this@CallHelpActivity,NativeCaptionActivity::class.java))}
                 SectionHeading("2. Asistente manual","Escribe texto, traduce y revisa una respuesta; copia o muestra una traducción terminada en PiP si el teléfono lo admite.")
                 if(callingActivity!=null)Button(onClick={setResult(RESULT_OK);finish()},modifier=Modifier.fillMaxWidth()){Text("Abrir traductor manual")}
                 else Text("Regresa a Inicio > Llamadas > Asistente manual para abrirlo.")
