@@ -392,6 +392,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         if(!st.connected||st.muted||s.telecomMute.get()||st.session!=draft.session||draft.language!=s.remoteLang||
             st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
         if(provider==VoiceProvider.Pocket && (draft.language!="en" || !PocketVoiceEngine.included))return
+        if(provider is PrivateVoiceConfig && draft.language !in SpokenReply.privateLanguages)return
         val disclosed=SpokenReply.disclosedText(draft)?:return
         val epoch=s.voiceEpoch.incrementAndGet()
         update(s){it.copy(voiceBusy=true,voiceStatus=when(provider){null->"Preparando voz genérica local…";VoiceProvider.Pocket->"Preparando perfil vocal local…";is PrivateVoiceConfig->"Solicitando síntesis al servidor privado autorizado…"})}

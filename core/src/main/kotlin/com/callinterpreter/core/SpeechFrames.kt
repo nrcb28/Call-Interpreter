@@ -74,13 +74,12 @@ class SpeechBuffer {
 }
 data class SpokenDraft(val session:String,val turn:Long?,val language:String,val text:String)
 object SpokenReply {
+    private val prefixes=mapOf("en" to "Synthesized voice message. ", "es" to "Mensaje de voz sintetizada. ", "fr" to "Message vocal synthétisé. ", "de" to "Synthetische Sprachnachricht. ", "it" to "Messaggio vocale sintetizzato. ", "pt" to "Mensagem de voz sintetizada. ", "zh-Hans" to "这是一条合成语音消息。", "ja" to "合成音声によるメッセージです。", "ko" to "합성 음성 메시지입니다. ")
+    val supportedLanguages:Set<String> get()=prefixes.keys
+    val privateLanguages=setOf("en","es","fr","zh-Hans","ja","ko")
     fun disclosedText(draft:SpokenDraft):String? {
         val text=draft.text.trim()
         if(text.isEmpty()||text.length>220||text.any{it.isISOControl()})return null
-        return when(draft.language){
-            "en"->"Synthesized voice message. "+text
-            "es"->"Mensaje de voz sintetizada. "+text
-            else->null
-        }
+        return prefixes[draft.language]?.let{it+text}
     }
 }

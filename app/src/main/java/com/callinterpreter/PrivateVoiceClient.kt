@@ -1,6 +1,7 @@
 package com.callinterpreter
 
 import com.callinterpreter.core.SpeechFrames
+import com.callinterpreter.core.SpokenReply
 import kotlinx.coroutines.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,7 +24,7 @@ internal class PrivateVoiceClient:AutoCloseable {
         val uri=URI(config.endpoint.trim())
         require(uri.scheme=="https" && !uri.host.isNullOrBlank() && uri.userInfo==null &&
             uri.rawQuery==null && uri.rawFragment==null && uri.path.orEmpty() in listOf("","/"))
-        require(config.token.matches(Regex("[A-Za-z0-9_-]{43}")) && language in setOf("en","es"))
+        require(config.token.matches(Regex("[A-Za-z0-9_-]{43}")) && language in SpokenReply.privateLanguages)
         val json=JSONObject().put("text",text).put("language",language)
             .put("confirmed",true).put("disclosed",true).toString()
         val request=Request.Builder().url(config.endpoint.trim().trimEnd('/')+"/v1/synthesize")

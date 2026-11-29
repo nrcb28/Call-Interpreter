@@ -21,7 +21,8 @@ from voice_lab import converter, model_digest, LANGUAGES
 
 MAX_BODY = 4096
 MAX_WAV = 4 * 1024 * 1024
-PREFIX = {"en": "Synthesized voice message. ", "es": "Mensaje de voz sintetizada. "}
+PREFIX = {"en":"Synthesized voice message. ","es":"Mensaje de voz sintetizada. ","fr":"Message vocal synthétisé. ","zh-Hans":"这是一条合成语音消息。","ja":"合成音声によるメッセージです。","ko":"합성 음성 메시지입니다. "}
+ENGINE_LANGUAGE = {"en": "en", "es": "es", "fr": "fr", "zh-Hans": "zh", "ja": "ja", "ko": "ko"}
 
 def validate(payload):
     if not isinstance(payload, dict) or set(payload) != {"text", "language", "confirmed", "disclosed"}:
@@ -34,7 +35,7 @@ def validate(payload):
         raise ValueError("Approval and disclosure required")
     if not text.startswith(PREFIX[language]) or not 1 <= len(text.removeprefix(PREFIX[language]).strip()) <= 220:
         raise ValueError("Disclosure prefix or length invalid")
-    if any(ord(c) < 32 for c in text):
+    if any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text):
         raise ValueError("Control characters")
     return text, language
 
@@ -47,7 +48,7 @@ class Synthesizer:
         meta, data = open_profile(profile.read_bytes(), password)
         if meta["engine"] != "openvoice-v2" or meta["model_sha256"] != model_digest(checkpoints):
             raise ValueError("Profile mismatch")
-        self.allowed = set(meta["languages"]) & set(PREFIX)
+        self.allowed = {tag for tag, engine in ENGINE_LANGUAGE.items() if engine in meta["languages"]}
         array = np.load(io.BytesIO(data), allow_pickle=False)
         if array.dtype != np.float32 or array.size > 16384 or not np.isfinite(array).all():
             raise ValueError("Invalid embedding")
@@ -68,7 +69,7 @@ class Synthesizer:
             raise ValueError("Model busy or language unavailable")
         try:
             if self.language != language:
-                self.base = TTS(language=LANGUAGES[language], device=self.device)
+                self.base = TTS(language=LANGUAGES[ENGINE_LANGUAGE[language]], device=self.device)
                 self.language = language
             speakers = self.base.hps.data.spk2id
             selected = None
@@ -106,7 +107,8 @@ def create_app(synth, token):
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         raise ValueError("Use a random 256-bit base64url token")
     async def endpoint(request):
-        if not hmac.compare_digest(request.headers.get("authorization", ""), "Bearer " + token):
+        header = request.headers.get("authorization", "")
+        if not header.isascii() or not hmac.compare_digest(header, "Bearer " + token):
             return JSONResponse({"error": "unauthorized"}, 401)
         try:
             body = bytearray()

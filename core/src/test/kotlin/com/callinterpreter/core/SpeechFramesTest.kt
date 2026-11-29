@@ -26,6 +26,10 @@ class SpeechFramesTest {
     }
     @Test fun disclosure(){
         assertTrue(SpokenReply.disclosedText(SpokenDraft("s",1,"es","Hola"))!!.startsWith("Mensaje de voz sintetizada"))
-        assertNull(SpokenReply.disclosedText(SpokenDraft("s",1,"fr","Bonjour")))
+        assertTrue(SpokenReply.disclosedText(SpokenDraft("s",1,"fr","Bonjour"))!!.startsWith("Message vocal synthétisé"))
+        assertNull(SpokenReply.disclosedText(SpokenDraft("s",1,"xx","Hello")))
+        assertNull(SpokenReply.disclosedText(SpokenDraft("s",1,"en","Hello\nworld")))
+        assertEquals(9,SpokenReply.supportedLanguages.size)
+        assertEquals(6,SpokenReply.privateLanguages.size)
     }
 }

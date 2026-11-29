@@ -10,6 +10,7 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.*
 import android.os.PersistableBundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -31,7 +32,10 @@ import com.callinterpreter.core.SpokenReply
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
     private var pocketAuthAt by mutableLongStateOf(-1L)
+    private var screenEpoch by mutableLongStateOf(0L)
+    private var awaitingCredential=false
     private val pocketAuth=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){ result->
+        awaitingCredential=false
         pocketAuthAt=if(result.resultCode==Activity.RESULT_OK)SystemClock.elapsedRealtime() else -1L
         notice=if(pocketAuthAt>=0) "Perfil desbloqueado. Revisa y confirma el mensaje." else "Autenticación cancelada."
     }
@@ -40,7 +44,7 @@ class VoipLabActivity:ComponentActivity() {
         pocketAuthAt=-1L
         val guard=getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         val request=guard.createConfirmDeviceCredentialIntent("Perfil vocal local","Autoriza el uso de tu propia voz")
-        if(request!=null)pocketAuth.launch(request) else notice="Configura primero una credencial segura del dispositivo."
+        if(request!=null){awaitingCredential=true;pocketAuth.launch(request)} else notice="Configura primero una credencial segura del dispositivo."
     }
     private val micPermission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
         notice="Revisa permisos; autoriza y pulsa conectar de nuevo."
@@ -87,6 +91,16 @@ class VoipLabActivity:ComponentActivity() {
             var voiceEndpoint by remember{mutableStateOf("")}
             var voiceToken by remember{mutableStateOf("")}
             val active=s.session!=null
+            var manualText by remember{mutableStateOf("")}
+            var manualBusy by remember{mutableStateOf(false)}
+            var manualWarning by remember{mutableStateOf("")}
+            var manualJob by remember{mutableStateOf<Job?>(null)}
+            val uiScope=rememberCoroutineScope()
+            fun openDraft(text:String){
+                spokenText=text.take(220);disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""
+                val session=s.session?:return
+                draft=SpokenDraft(session,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
+            }
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Llamada propia · laboratorio",style=MaterialTheme.typography.headlineMedium)
                 Text("Dos instancias de Call Interpreter. Relay WSS autogestionado; no Google Teléfono, PSTN ni SIP.")
@@ -126,13 +140,35 @@ class VoipLabActivity:ComponentActivity() {
                     Text("Tú · "+s.nativeLang,style=MaterialTheme.typography.labelMedium)
                     Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
                 }}}
+                if(s.connected&&!s.muted&&s.remoteLang in SpokenReply.supportedLanguages){
+                    Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("Redactar mi propio mensaje",style=MaterialTheme.typography.titleMedium)
+                        Text("Escribe en "+s.nativeLang+"; se traduce localmente a "+s.remoteLang+" antes de aprobar.")
+                        OutlinedTextField(manualText,{manualJob?.cancel();manualBusy=false;manualWarning="";manualText=it.take(220)},label={Text("Mi mensaje")},modifier=Modifier.fillMaxWidth())
+                        OutlinedButton(enabled=manualText.isNotBlank()&&!manualBusy&&!s.voiceBusy,onClick={
+                            val initial=VoipServiceStore.state.value;val input=manualText.trim();val epoch=screenEpoch
+                            manualBusy=true;manualWarning=""
+                            manualJob=uiScope.launch{
+                                try{
+                                    val output=withTimeoutOrNull(6000){LocalTranslation().translate(input,initial.nativeLang,initial.remoteLang)}
+                                    val current=VoipServiceStore.state.value
+                                    if(epoch==screenEpoch&&initial.session==current.session&&initial.turns.lastOrNull()?.id==current.turns.lastOrNull()?.id&&current.connected&&!current.muted){
+                                        if(output.isNullOrBlank()||output.length>220)manualWarning="Traducción no disponible o demasiado larga. Acorta el texto o prepara los modelos."
+                                        else{openDraft(output);manualWarning="Revisa especialmente nombres, cifras y negaciones."}
+                                    }
+                                }catch(e:CancellationException){throw e}catch(e:Exception){manualWarning="No se pudo traducir localmente."}
+                                finally{manualBusy=false}
+                            }
+                        }){Text("Traducir y revisar")}
+                        if(manualBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(manualWarning.isNotBlank())Text(manualWarning)
+                    }}
+                }
                 if(s.replies.isNotEmpty()){
                     Text("Sugerencias bilingües · no se envían automáticamente",style=MaterialTheme.typography.titleMedium)
                     s.replies.forEach{reply->Card{Column(Modifier.padding(12.dp)){
                         Text(reply.foreign);Text(reply.native);OutlinedButton(onClick={copy(reply.foreign)}){Text(stringResource(R.string.ui_copy_reply))}
-                        if(s.connected&&!s.muted&&!s.voiceBusy&&s.remoteLang in setOf("en","es"))OutlinedButton(onClick={
-                            spokenText=reply.foreign.take(220);disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken="";draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
-                        }){Text(stringResource(R.string.ui_preview_reply))}
+                        if(s.connected&&!s.muted&&!s.voiceBusy&&s.remoteLang in SpokenReply.supportedLanguages)OutlinedButton(onClick={openDraft(reply.foreign)}){Text(stringResource(R.string.ui_preview_reply))}
                     }}}
                 }
                 if(s.voiceStatus.isNotBlank())Text(s.voiceStatus)
@@ -143,13 +179,13 @@ class VoipLabActivity:ComponentActivity() {
                 OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
-            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""}
+            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted,screenEpoch){manualJob?.cancel();manualBusy=false;manualText="";manualWarning="";draft=null;spokenText="";disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""}
             draft?.let{pending->
                 AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""},
                     title={Text("Autorizar mensaje sintetizado")},
                     text={Column(Modifier.verticalScroll(rememberScrollState())){
                         Text("La síntesis se anunciará al interlocutor y sustituirá temporalmente el envío humano.")
-                        Row{Checkbox(privateVoice,{privateVoice=it;localPocket=false;disclosed=false});Text("Usar mi perfil vocal en servidor privado")}
+                        if(pending.language in SpokenReply.privateLanguages)Row{Checkbox(privateVoice,{privateVoice=it;localPocket=false;disclosed=false});Text("Usar mi perfil vocal en servidor privado")}
                         if(PocketVoiceEngine.included && pending.language=="en"){
                             Row{Checkbox(localPocket,{localPocket=it;privateVoice=false;disclosed=false;pocketAuthAt=-1L});Text("Usar mi perfil vocal local PocketTTS")}
                             if(localPocket){Text("Requiere modelo instalado, referencia propia cifrada y credencial del dispositivo.");OutlinedButton(onClick={disclosed=false;unlockPocket()}){Text("Desbloquear perfil local")}}
@@ -169,5 +205,5 @@ class VoipLabActivity:ComponentActivity() {
             }
         }}
     }
-    override fun onStop(){pocketAuthAt=-1L;VoipServiceStore.stopSpeech();super.onStop()}
+    override fun onStop(){pocketAuthAt=-1L;if(!awaitingCredential)screenEpoch++;VoipServiceStore.stopSpeech();super.onStop()}
 }

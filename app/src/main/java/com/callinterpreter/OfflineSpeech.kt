@@ -25,6 +25,7 @@ internal class OfflineSpeech(private val context:Context):AutoCloseable {
             val locale=Locale.forLanguageTag(tag)
             val voice=tts.voices.orEmpty().filter{
                 !it.isNetworkConnectionRequired && it.locale.language==locale.language &&
+                    (tag!="zh-Hans"||it.locale.script=="Hans"||it.locale.country in setOf("CN","SG")) &&
                     !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
             }.maxByOrNull{it.quality}?:error("Offline voice unavailable")
             check(tts.setVoice(voice)==TextToSpeech.SUCCESS)
