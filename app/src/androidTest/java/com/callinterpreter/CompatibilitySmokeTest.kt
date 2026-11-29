@@ -79,6 +79,20 @@ class CompatibilitySmokeTest {
         }
         assertEquals(0,NativeCaptionSession.state.value.phase)
     }
+    @Test fun fullNativeRuntimesLoadOnDeviceAbi() {
+        assertTrue(BuildConfig.MLKIT_INCLUDED)
+        assertTrue(NanoEngine.included)
+        assertTrue(PocketVoiceEngine.included)
+        assertTrue(WhisperEngine.included)
+        assertTrue(VoskRuntime.included)
+        assertTrue(TelecomBridge.included)
+        assertTrue(RtcEngine.included)
+        listOf(
+            "ci_whisper", "jnidispatch", "vosk", "jingle_peerconnection_so",
+            "onnxruntime", "sherpa-onnx-jni", "translate_jni", "language_id_l2c_jni"
+        ).forEach(System::loadLibrary)
+    }
+
     @Test fun languageCatalogHasUniqueTags(){
         val tags=com.callinterpreter.core.Languages.all.map{it.tag}
         assertEquals(30,tags.size)

@@ -1,3 +1,9 @@
+# APK Full única desde 0.6.12-alpha
+
+La compilación normal activa todos los motores. El flujo de publicación entrega una sola APK con `armeabi-v7a`, `arm64-v8a`, `x86` y `x86_64`. El paquete se comprueba con ZIP de 16 KiB, ELF de 16 KiB para ABI de 64 bits y ELF de al menos 4 KiB para ABI de 32 bits. También se comprueba que todas las arquitecturas contienen las mismas bibliotecas nativas. La comprobación interna `strictOffline` publica un informe de permisos. [Guía de tamaños de página de Android](https://developer.android.com/guide/practices/page-sizes)
+
+## Historial de compilaciones
+
 # 0.6.1 APK build recovery and security review
 The previous combined build coupled six optional native/experimental engines and required an external AAR before producing any APK. Actual failed-job logs were not accessible; this is a code/configuration review, not a confirmed root cause from CI logs.
 - Independent Lite (no Vosk/JNA), Standard, Whisper and Full-experimental profiles; fail-fast false. Start with Standard for continuous local VoIP captions or Lite for native compatibility. Full is not a release.
