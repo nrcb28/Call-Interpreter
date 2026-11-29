@@ -144,6 +144,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         } }
         LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})
         LanguagePicker("Mi idioma",s.native,{stopDictation();vm.setNative(it)})
+        Row{Checkbox(s.autoLanguage,{stopDictation();vm.toggleAutoLanguage(it)});Text("Estabilizar idioma del texto remoto (no ASR acústico)",modifier=Modifier.padding(top=10.dp))}
+        if(s.languageHint.isNotBlank())Text(s.languageHint)
         LanguagePicker("Destino adicional (máximo dos)",secondary,{secondary=it})
         OutlinedButton(onClick={ vm.toggleExtra(secondary) }) { Text(if(secondary in s.extra) "Quitar destino" else "Añadir destino") }
         Text("Destinos: "+(listOf(s.native)+s.extra).joinToString(", "))

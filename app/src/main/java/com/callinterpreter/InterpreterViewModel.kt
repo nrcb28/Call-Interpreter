@@ -20,12 +20,15 @@ data class ScreenState(
     val active:Boolean=false,val paused:Boolean=false,
     val glossary:List<GlossaryEntry> = emptyList(),val notes:List<ExtractiveNote> = emptyList(),
     val latencies:List<Long> = emptyList(),val degraded:Boolean=false,
+    val autoLanguage:Boolean=false,val languageHint:String="",
     val nanoStatus:String="Sin comprobar",val nanoBusy:Boolean=false,val nanoReplies:List<Reply> = emptyList()
 )
 class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     var state by mutableStateOf(ScreenState()); private set
     private val engine=LocalTranslation()
     private val gate=RevisionGate()
+    private var remoteLanguage=LanguageStabilizer("en")
+    fun toggleAutoLanguage(value:Boolean){invalidate();remoteLanguage=LanguageStabilizer(state.source);state=state.copy(autoLanguage=value,languageHint="")}
     private val power=app.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val memory=app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     private fun currentTier():QualityTier {
@@ -63,7 +66,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     fun setVisible(value:Boolean){visible=value;if(!value)invalidateNano()}
     val nanoIncluded get()=NanoEngine.included
     private fun invalidate() { invalidateNano();work?.cancel(); work=null; gate.invalidate(); state=state.copy(busy=false,replies=emptyList()) }
-    fun setSource(tag:String) { invalidate(); state=state.copy(source=tag) }
+    fun setSource(tag:String) { invalidate();remoteLanguage.manual(tag); state=state.copy(source=tag,languageHint="") }
     fun setNative(tag:String) { invalidate(); state=state.copy(native=tag,extra=state.extra.filter { it!=tag }) }
     fun toggleExtra(tag:String) {
         if(tag==state.native) return
@@ -76,7 +79,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     fun input(value:String) { invalidate(); state=state.copy(input=value.take(4000)) }
     fun start(authorized:Boolean) {
         if(!authorized || !Capabilities.current(state.mode).manualText) return
-        gate.reset(); state=state.copy(active=true,paused=false,message="Sesión de texto local activa.")
+        gate.reset();remoteLanguage=LanguageStabilizer(state.source); state=state.copy(active=true,paused=false,message="Sesión de texto local activa.")
     }
     fun pause() { invalidate(); state=state.copy(paused=true,message="Sesión en pausa.") }
     fun resume() { if(state.active) state=state.copy(paused=false,message="Sesión activa.") }
@@ -134,7 +137,19 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         launchTask {
             val key=gate.begin()
             val started=SystemClock.elapsedRealtime()
-            val from=if(speaker==Speaker.LOCAL) snapshot.native else snapshot.source
+            var from=if(speaker==Speaker.LOCAL) snapshot.native else snapshot.source
+            if(speaker==Speaker.REMOTE && snapshot.autoLanguage){
+                val identification=try{withTimeoutOrNull(1500){engine.identify(original)}}catch(e:CancellationException){throw e}catch(e:Exception){null}
+                if(identification!=null && gate.accepts(key)){
+                    val (tag,confidence)=identification
+                    if(remoteLanguage.observe(tag,confidence)){
+                        from=remoteLanguage.current
+                        state=state.copy(source=from,languageHint="Idioma textual cambiado a "+from)
+                    }else if(tag!=from){
+                        state=state.copy(languageHint="Posible idioma "+tag+"; se conserva "+from+". Confirma manualmente.")
+                    }else state=state.copy(languageHint="")
+                }
+            }
             val tier=currentTier()
             val maxTargets=when(tier){QualityTier.FULL->3;QualityTier.ECONOMY->2;else->1}
             val requested=if(speaker==Speaker.LOCAL) listOf(snapshot.source) else (listOf(snapshot.native)+snapshot.extra).distinct()
@@ -168,7 +183,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
                 val replies=mutableListOf<Reply>()
                 for((intent,english) in ContextualReplies.english(listOfNotNull(original,outputs[snapshot.native]).joinToString("\n"),snapshot.tone)) {
                     try {
-                        val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.source)}?:continue
+                        val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",from)}?:continue
                         val native=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.native)}?:continue
                         replies.add(Reply(foreign,native,intent))
                     } catch(e:CancellationException) { throw e } catch(e:Exception) { /* unavailable model */ }

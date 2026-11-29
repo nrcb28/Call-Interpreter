@@ -25,6 +25,15 @@ class LocalTranslation {
             .setSourceLanguage(Languages.engine(from)).setTargetLanguage(Languages.engine(to)).build())
         try { return client.translate(text).await() } finally { client.close() }
     }
+    suspend fun identify(text:String):Pair<String,Float>? {
+        if(text.trim().length<12)return null
+        val client=LanguageIdentification.getClient()
+        try {
+            val best=client.identifyPossibleLanguages(text).await().maxByOrNull{it.confidence}?:return null
+            val tag=Languages.all.firstOrNull{it.engineTag==best.languageTag}?.tag?:return null
+            return tag to best.confidence
+        }finally{client.close()}
+    }
     suspend fun detect(text:String):String? {
         val client=LanguageIdentification.getClient()
         try {
