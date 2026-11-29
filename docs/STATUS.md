@@ -107,3 +107,6 @@ La prueba física de 0.6.3 mostró el interruptor de superposición inhabilitado
 Asistente inicial de cuatro pasos, permisos opcionales con comprobación al volver, selección de idiomas, preparación voluntaria de paquetes MT, motor ASR preferido y subtítulos/tono. Se persiste únicamente finalización del asistente y preferencias; no autorizaciones de sesión. Reabrir desde Ajustes. Se declara explícitamente el servicio presencial en el manifiesto offline para corregir el error ForegroundServiceType observado en CI. Validar build y prueba física.
 
 - Alternativa PiP para traducción manual seleccionada: transferencia efímera en RAM, vista protegida, no superposición especial ni acceso al audio telefónico. Android puede impedir PiP; no edición de texto dentro de la ventana ni subtítulos celulares automáticos. Prueba física pendiente.
+
+## 0.6.6 — guía de llamadas
+Nueva pestaña Llamadas y ayuda: sistema SIM no traducido por la app, instrucciones de subtítulos/traducción del fabricante, modo manual PiP, prueba local de MT EN/ES y configuración guiada de modelos VoIP. Comprobación previa ASR/MT con aceptación expresa de conexión sin subtítulos si falta preparación. No implica recepción de llamadas públicas ni instalación de un relay. Sin permisos adicionales. Validación física pendiente.
