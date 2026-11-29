@@ -1,14 +1,21 @@
+import { PrivateCaptions } from "./captions.js";
 import { Web } from "sip.js";
 
 const el=id=>document.getElementById(id);
 let user=null, epoch=0, phase="idle", busy=false;
 const status=value=>{el("status").textContent=value;};
+const captions=new PrivateCaptions((speaker,text,translation,language)=>{
+  const node=el(speaker==="local"?"localCaption":"remoteCaption");
+  node.textContent=language+": "+text+"\n"+(translation||"Traducción no disponible");
+},value=>{el("captionStatus").textContent=value;});
+function stopCaptions(){void captions.stop();el("captionToken").value="";el("captionConsent").checked=false;el("localCaption").textContent="";el("remoteCaption").textContent="";el("captionStatus").textContent="Subtítulos detenidos";}
 function refresh(){
   el("settings").disabled=busy||user!==null;
   el("controls").disabled=busy||!user;
   el("call").disabled=phase!=="registered";
   el("answer").disabled=phase!=="ringing";
   el("hangup").disabled=!["dialing","ringing","active"].includes(phase);
+  el("captionControls").disabled=phase!=="active";
 }
 function domain(value){
   if(!/^[a-zA-Z0-9.-]{1,253}$/.test(value)||value.startsWith(".")||value.endsWith("."))throw Error("Invalid domain");
@@ -20,7 +27,7 @@ function endpoint(value){
   return u.href;
 }
 async function stop(){
-  const old=user;user=null;++epoch;phase="idle";busy=false;
+  stopCaptions();const old=user;user=null;++epoch;phase="idle";busy=false;
   el("password").value="";el("consent").checked=false;
   const stream=el("audio").srcObject;
   if(stream)stream.getTracks().forEach(track=>track.stop());
@@ -49,7 +56,7 @@ async function register(){
     u.delegate={
       onCallReceived:()=>{if(epoch===id){phase="ringing";status("Llamada entrante. Responde manualmente.");refresh();}},
       onCallAnswered:()=>{if(epoch===id){phase="active";status("Llamada activa.");refresh();}},
-      onCallHangup:()=>{if(epoch===id){phase="registered";status("Llamada finalizada.");refresh();}},
+      onCallHangup:()=>{if(epoch===id){stopCaptions();phase="registered";status("Llamada finalizada.");refresh();}},
       onServerDisconnect:()=>{if(epoch===id){void stop();status("Centralita desconectada.");}}
     };
     await u.connect();if(epoch!==id)return;
@@ -71,6 +78,15 @@ async function command(action){
   }catch{if(epoch===id){await stop();status("Operación SIP fallida; conexión cerrada.");}}
   finally{busy=false;refresh();}
 }
+el("captionStart").onclick=async()=>{
+  if(phase!=="active"||!user||!el("captionConsent").checked)return;
+  const token=el("captionToken").value;el("captionToken").value="";el("captionConsent").checked=false;
+  try{
+    const streams=[["local",user.localMediaStream],["remote",user.remoteMediaStream]].filter(([,stream])=>stream?.getAudioTracks().length);
+    await captions.start(streams,token,el("captionTarget").value);
+  }catch{stopCaptions();el("captionStatus").textContent="No se pudo iniciar: revisa las pistas, navegador y servidor privado.";}
+};
+el("captionStop").onclick=stopCaptions;
 el("connect").onclick=()=>void register();
 el("call").onclick=()=>void command("call");
 el("answer").onclick=()=>void command("answer");
