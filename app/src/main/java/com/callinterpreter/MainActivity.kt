@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.provider.Settings
@@ -38,6 +39,7 @@ class MainActivity:ComponentActivity() {
     private fun startDictation(speaker:Speaker) {
         val s=vm.state
         if(s.mode!=Mode.FACE_TO_FACE || !s.active || s.paused || s.busy) return
+        if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || LiveStore.state.value.session!=null){dictationStatus="Micrófono no disponible: hay otra sesión o comunicación activa.";return}
         if(!dictation.available()) {dictationStatus="Reconocimiento local no disponible en este dispositivo.";return}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
             requestedSpeaker=speaker;audioPermission.launch(Manifest.permission.RECORD_AUDIO);return
@@ -59,7 +61,7 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus) } }
+        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))}) } }
     }
     private fun overlay() {
         if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
@@ -72,7 +74,7 @@ class MainActivity:ComponentActivity() {
     }
     private fun preview(text:String,tag:String):Boolean {
         val engine=tts ?: return false
-        if(!ttsReady) return false
+        if(!ttsReady || (getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || LiveStore.state.value.session!=null) return false
         val locale=Locale.forLanguageTag(tag)
         val voice=engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language==locale.language } ?: return false
         if(engine.setVoice(voice)!=TextToSpeech.SUCCESS) return false
@@ -84,7 +86,7 @@ class MainActivity:ComponentActivity() {
 }
 
 @Composable
-private fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
+internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     Column {
@@ -104,7 +106,7 @@ private fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit) {
     val s=vm.state
     var consent by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(true) }
@@ -131,6 +133,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Mode.VOIP -> "No hay transporte VoIP conectado. No se puede iniciar esta modalidad."
             })
             if(s.mode==Mode.PHONE_COMPANION) OutlinedButton(onClick=openOverlay) { Text("Abrir panel flotante manual") }
+            if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick=openLive) {Text("Interpretación continua presencial (experimental)")}
         } }
         LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})
         LanguagePicker("Mi idioma",s.native,{stopDictation();vm.setNative(it)})

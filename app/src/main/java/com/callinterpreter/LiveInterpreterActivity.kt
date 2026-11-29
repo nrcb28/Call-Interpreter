@@ -1,0 +1,137 @@
+package com.callinterpreter
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.*
+
+class LiveInterpreterActivity:ComponentActivity() {
+    private var status by mutableStateOf("")
+    private var version by mutableIntStateOf(0)
+    private var pendingTag:String?=null
+    private var pendingHash:String?=null
+    private val models by lazy {VoskModels(this)}
+    private val filePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val tag=pendingTag;val hash=pendingHash;pendingTag=null;pendingHash=null
+        if(uri!=null && tag!=null && hash!=null && LiveStore.beginImport()){
+            lifecycleScope.launch {
+                status="Verificando e importando…"
+                try {models.install(tag,uri,hash);status="Modelo instalado y abierto por el runtime."}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){status="Importación rechazada: verifica SHA-256, archivo, espacio y formato."}
+                catch(e:LinkageError){status="Motor nativo no compatible."}
+                finally {LiveStore.endImport();version++}
+            }
+        }
+    }
+    private val permission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
+        status="Revisa permisos; pulsa Iniciar nuevamente cuando estés preparado."
+    }
+    private fun importModel(tag:String,hash:String) {
+        if(!hash.matches(Regex("[a-fA-F0-9]{64}"))){status="Introduce un SHA-256 verificado de 64 caracteres.";return}
+        pendingTag=tag;pendingHash=hash
+        filePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
+    }
+    private fun deleteModel(tag:String) {
+        if(!LiveStore.beginImport())return
+        lifecycleScope.launch {
+            try {models.remove(tag);status="Modelo retirado."}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){status="No se pudo retirar el modelo."}
+            finally {LiveStore.endImport();version++}
+        }
+    }
+    private fun start(source:String,target:String,consent:Boolean) {
+        if(!consent || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
+        if(!models.ready(source)){status="Importa primero el modelo ASR de origen.";return}
+        if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL){status="No se permite durante comunicaciones activas.";return}
+        val missing=mutableListOf<String>()
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.RECORD_AUDIO)
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.POST_NOTIFICATIONS)
+        if(missing.isNotEmpty()){permission.launch(missing.toTypedArray());return}
+        val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        LiveInterpreterService.setupNotification(manager)
+        if(!manager.areNotificationsEnabled() || manager.getNotificationChannel(LiveInterpreterService.CHANNEL).importance==NotificationManager.IMPORTANCE_NONE){
+            status="Activa las notificaciones para poder detener la sesión desde segundo plano.";return
+        }
+        val id=LiveStore.reserve(source,target) ?: return
+        try {
+            startForegroundService(Intent(this,LiveInterpreterService::class.java)
+                .setAction(LiveInterpreterService.ACTION_START).putExtra(LiveInterpreterService.EXTRA_SESSION,id))
+        } catch(e:RuntimeException){LiveStore.finish(id,"Android rechazó el inicio visible del servicio.")}
+    }
+    private fun stop(){stopService(Intent(this,LiveInterpreterService::class.java));LiveStore.state.value.session?.let{LiveStore.finish(it,"Sesión detenida; contenido eliminado.")}}
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent {MaterialTheme {
+            val s by LiveStore.state.collectAsState()
+            var source by remember {mutableStateOf("en")}
+            var target by remember {mutableStateOf("es")}
+            var consent by remember {mutableStateOf(false)}
+            var hash by remember {mutableStateOf("")}
+            var removeConfirm by remember {mutableStateOf(false)}
+            val ready=remember(source,version,s.importing){models.ready(source)}
+            val active=s.session!=null
+            Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text("Intérprete presencial",style=MaterialTheme.typography.headlineMedium)
+                Text("Experimental · Vosk local · no Google Teléfono ni VoIP")
+                Text("La sesión de micrófono solo comienza desde esta pantalla con autorización y notificación. No se graba un archivo.")
+                if(!active){
+                    Text("Idioma ASR de origen")
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        listOf("en","es").forEach{tag->FilterChip(selected=source==tag,onClick={source=tag;hash=""},label={Text(tag.uppercase())})}
+                    }
+                    LanguagePicker("Traducción a",target,{target=it})
+                    Text("Modelo: "+VoskModels.catalog[source])
+                    Text(if(ready)"Modelo ASR instalado" else "Modelo ASR ausente")
+                    if(!ready){
+                        Text("Descarga el ZIP oficial. Verifica su procedencia y SHA-256 antes de importarlo. No se distribuyen pesos en este repositorio.")
+                        OutlinedButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://alphacephei.com/vosk/models")))}){Text("Catálogo oficial Vosk")}
+                        OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        Button(onClick={importModel(source,hash)},enabled=!s.importing&&hash.length==64){Text("Importar ZIP")}
+                    } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text("Retirar modelo")}
+                    Text("Prepara también los modelos de traducción de ambos idiomas desde el centro de idiomas principal.")
+                    Row{Checkbox(consent,{consent=it});Text("Autorizo el micrófono para esta conversación presencial y he informado a los participantes.",modifier=Modifier.padding(top=8.dp))}
+                    Button(onClick={start(source,target,consent);consent=false},enabled=ready&&consent&&!s.importing,modifier=Modifier.fillMaxWidth()){Text("Iniciar interpretación continua")}
+                } else {
+                    Text("Origen: "+s.source+" → "+s.target)
+                    Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text("Detener y borrar")}
+                    Text("Puedes ir a Inicio o bloquear la pantalla; Android puede detener el servicio. La notificación permite volver y detener.")
+                }
+                if(s.importing)LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(s.status);if(status.isNotBlank())Text(status)
+                if(s.partial.isNotBlank())Text("Provisional: "+s.partial)
+                if(s.dropped>0)Text("Discontinuidades de procesamiento: "+s.dropped,color=MaterialTheme.colorScheme.error)
+                s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(12.dp)){
+                        Text("Original",style=MaterialTheme.typography.labelMedium);Text(turn.original)
+                        Text("Traducción",style=MaterialTheme.typography.labelMedium);Text(turn.translation?:"Procesando…")
+                    }
+                }}
+                OutlinedButton(onClick={finish()}){Text("Volver")}
+            }
+            if(removeConfirm)AlertDialog(onDismissRequest={removeConfirm=false},title={Text("Retirar modelo local")},text={Text("Tendrás que volver a importarlo para usar ASR.")},
+                confirmButton={TextButton(onClick={removeConfirm=false;deleteModel(source)}){Text("Retirar")}},
+                dismissButton={TextButton(onClick={removeConfirm=false}){Text("Cancelar")}})
+        }}
+    }
+}

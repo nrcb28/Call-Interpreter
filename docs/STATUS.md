@@ -8,8 +8,8 @@
 | TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
 | VoIP / SIP / PSTN | No implementado: falta proveedor y adaptador de media |
 | Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
-| ASR streaming / VAD | Contratos PCM y cola acotada; falta runtime y modelos licenciados |
-| Segundo plano | Overlay manual de mejor esfuerzo; no captura continua ni FGS ficticio |
+| ASR streaming / VAD | Laboratorio presencial Vosk en/es con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
+| Segundo plano | Overlay manual de mejor esfuerzo y FGS microphone presencial explícito; notificación de detención, sin reinicio automático; pendiente prueba física |
 | Voice Twin | Política de aprobación y contratos; sin clonación ni envío |
 | IA local generativa | No implementada; plantillas deterministas |
 | Calidad | Pruebas JVM propuestas; no métricas de rendimiento medidas |

@@ -9,6 +9,7 @@ Implementación incremental de la especificación v6.0 (29/11/2026). **No es una
 - Traducción ML Kit en el dispositivo, catálogo de 30 idiomas, paquetes bajo demanda; hasta tres destinos desde el original.
 - Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por tono, copia y edición.
 - Panel flotante manual opcional, con permiso de Android y cierre al bloquear pantalla; continuidad de mejor esfuerzo.
+- Laboratorio presencial continuo Vosk (inglés y español), importación local verificada de ZIP, traducción de finales y servicio visible con notificación de detención. Experimental: requiere modelos y pruebas físicas.
 - Dictado breve exclusivamente con el reconocedor local de Android 12+ cuando esté disponible, en modo presencial.
 - TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
 - Reglas de capacidad, revisiones, alertas numéricas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
@@ -28,4 +29,4 @@ No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas
 5. El overlay requiere autorización independiente; si Android lo bloquea, utiliza la aplicación.
 
 ## Privacidad
-Sin backend de contenido, sin historial persistente, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable. La copia al portapapeles es voluntaria y se marca sensible; no equivale a borrar el portapapeles al terminar.
+Sin backend de contenido, sin historial persistente, sin grabaciones persistentes, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable. La copia al portapapeles es voluntaria y se marca sensible; no equivale a borrar el portapapeles al terminar.
