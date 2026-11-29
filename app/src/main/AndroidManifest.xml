@@ -17,6 +17,7 @@
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
         </activity>
         <activity android:name=".LiveInterpreterActivity" android:exported="false"/>
+        <activity android:name=".WebRtcActivity" android:exported="false"/>
         <activity android:name=".WhisperActivity" android:exported="false"/>
         <activity android:name=".HistoryActivity" android:exported="false"/>
         <activity android:name=".VoipLabActivity" android:exported="false"/>

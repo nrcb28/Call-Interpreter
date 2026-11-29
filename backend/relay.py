@@ -155,7 +155,10 @@ async def endpoint(ws: WebSocket) -> None:
 async def health(_request):
     return JSONResponse({"status": "ok", "protocol": 1})
 
+from rtc_signaling import endpoint as rtc_endpoint
+
 app = Starlette(routes=[
     Route("/health", health),
     WebSocketRoute("/v1/rooms/{room_id}", endpoint),
+    WebSocketRoute("/v1/rtc/{room_id}", rtc_endpoint),
 ])

@@ -51,3 +51,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Whisper: módulo JNI/CMake opcional con whisper.cpp v1.7.6, importación local de modelos multilingües verificados por hash, detección acústica y transcripción de WAV autorizado de hasta 20 s. No es ASR streaming ni se integra aún en las pistas en vivo; compilación NDK y modelos no verificados.
 
 - Core-Telecom: compilación experimental opt-in (androidx.core:core-telecom 1.0.0), registro de llamadas propias salientes al estar listo el relay, CallStyle, ruta y silencio del sistema. Si Telecom interrumpe o falla, se finaliza la llamada; no retención ni llamadas entrantes. Sin pruebas de compilación o dispositivos; la edición básica conserva su ruta de audio.
+
+- WebRTC nativo opcional: cliente humano app-a-app en Activity visible, SDK 150.7871.01, señalización WSS SDP/ICE con invitaciones y límites, STUN propio opcional. No integra ASR ni voz sintética por falta de adaptador de pistas PCM verificado; no TURN, no pruebas físicas. El transporte PCM anterior conserva interpretación y síntesis.

@@ -7,7 +7,9 @@ plugins {
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
+val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(false).get()
 android {
+    sourceSets["main"].java.srcDir(if (enableWebRtc) "src/webrtc/kotlin" else "src/noWebrtc/kotlin")
     sourceSets["main"].java.srcDir(if (enableTelecom) "src/telecom/kotlin" else "src/noTelecom/kotlin")
     sourceSets["main"].java.srcDir(if (enableWhisper) "src/whisper/kotlin" else "src/noWhisper/kotlin")
     if (enableWhisper) {
@@ -39,6 +41,7 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    if (enableWebRtc) implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.core:core-ktx:1.15.0")
     if (enableTelecom) implementation("androidx.core:core-telecom:1.0.0")
     if (enableNano) implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
