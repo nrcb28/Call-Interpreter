@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.RoomInvite
 import com.callinterpreter.core.SpokenDraft
 import com.callinterpreter.core.SpokenReply
+import com.callinterpreter.core.OfflinePhrases
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
@@ -119,7 +120,7 @@ class VoipLabActivity:ComponentActivity() {
                     Text("Comparte el código únicamente con el interlocutor autorizado por un canal de confianza. Genera uno nuevo para cada llamada.")
                     LanguagePicker("Idioma del interlocutor",remote,{remote=it})
                     LanguagePicker("Mi idioma",native,{native=it})
-                    Text("ASR remoto experimental: 15 idiomas candidatos Vosk. Sin modelo compatible instalado, funciona solo voz.")
+                    Text("ASR remoto: Vosk si está preparado; Whisper multilingüe por fragmentos si falta Vosk y hay recursos. Si no hay motor compatible, continúa la voz humana.")
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
                     Button(onClick={connect(endpoint,code,remote,native,consent);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
                 }else{
@@ -132,16 +133,21 @@ class VoipLabActivity:ComponentActivity() {
                 Text(s.interpreter);if(notice.isNotEmpty())Text(notice)
                 Text(if(TelecomBridge.included)"Core-Telecom experimental" else "Gestión de audio propia (edición básica)")
                 if(s.telecomRoute.isNotBlank())Text("Ruta Telecom: "+s.telecomRoute)
-                if(s.partial.isNotBlank())Text("Provisional: "+s.partial)
+                if(s.partial.isNotBlank()){Text("Provisional: "+s.partial);if(s.partialTranslation.isNotBlank())Text("Traducción provisional: "+s.partialTranslation)}
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
-                    Text("Interlocutor · "+s.remoteLang,style=MaterialTheme.typography.labelMedium)
-                    Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
+                    Text("Interlocutor · "+(turn.language?:s.remoteLang),style=MaterialTheme.typography.labelMedium)
+                    Text(turn.original.ifBlank{"Traducción directa; original no transcrito."});HorizontalDivider();Text(turn.translation?:turn.translationIssue?:"Procesando…")
+                    turn.translationLatencyMs?.let{Text("Procesamiento: "+it+" ms",style=MaterialTheme.typography.labelSmall)}
                 }}}
                 Text(s.localInterpreter,style=MaterialTheme.typography.titleMedium)
-                if(s.localPartial.isNotBlank())Text("Tú (provisional): "+s.localPartial)
+                if(s.localPartial.isNotBlank()){Text("Tú (provisional): "+s.localPartial);if(s.localPartialTranslation.isNotBlank())Text("Traducción provisional: "+s.localPartialTranslation)}
                 s.localTurns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                     Text("Tú · "+s.nativeLang,style=MaterialTheme.typography.labelMedium)
-                    Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
+                    Text(turn.original);HorizontalDivider();Text(turn.translation?:turn.translationIssue?:"Procesando…")
+                    turn.translationLatencyMs?.let{Text("Procesamiento: "+it+" ms",style=MaterialTheme.typography.labelSmall)}
+                    if(s.connected&&!s.muted&&!s.voiceBusy&&turn.translation!=null&&turn.translation.length<=220&&s.remoteLang in SpokenReply.supportedLanguages){
+                        OutlinedButton(onClick={openDraft(turn.translation)}){Text("Revisar y transmitir mi frase traducida")}
+                    }
                 }}}
                 if(s.connected&&!s.muted&&s.remoteLang in SpokenReply.supportedLanguages){
                     Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -154,7 +160,7 @@ class VoipLabActivity:ComponentActivity() {
                             manualBusy=true;manualWarning=""
                             manualJob=uiScope.launch{
                                 try{
-                                    val output=withTimeoutOrNull(6000){LocalTranslation().translate(input,initial.nativeLang,initial.remoteLang)}
+                                    val output=OfflinePhrases.exact(input,initial.nativeLang,initial.remoteLang)?:withTimeoutOrNull(6000){LocalTranslation().translate(input,initial.nativeLang,initial.remoteLang)}
                                     val current=VoipServiceStore.state.value
                                     if(revision==manualRevision&&epoch==screenEpoch&&initial.session==current.session&&initial.turns.lastOrNull()?.id==current.turns.lastOrNull()?.id&&current.connected&&!current.muted){
                                         if(output.isNullOrBlank()||output.length>220)manualWarning="Traducción no disponible o demasiado larga. Acorta el texto o prepara los modelos."

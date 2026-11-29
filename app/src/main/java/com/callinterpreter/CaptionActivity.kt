@@ -61,9 +61,9 @@ class CaptionActivity:ComponentActivity(){
                 translated=s.turns.lastOrNull()?.translation.orEmpty()
             }else VoipServiceStore.state.collect{s->
                 if(s.session!=id){clearAndFinish();return@collect}
-                speaker="Interlocutor · "+s.remoteLang
-                original=s.turns.lastOrNull()?.original.orEmpty()
-                translated=s.turns.lastOrNull()?.translation.orEmpty()
+                speaker="Interlocutor · "+(if(s.partial.isNotBlank())s.remoteLang else s.turns.lastOrNull()?.language?:s.remoteLang)
+                original=if(s.partial.isNotBlank())s.partial else s.turns.lastOrNull()?.original.orEmpty()
+                translated=if(s.partial.isNotBlank())s.partialTranslation.let{if(it.isBlank())"Provisional: "+s.partial else "Provisional: "+it} else s.turns.lastOrNull()?.let{it.translation?:it.translationIssue}.orEmpty()
             }
         }
     }

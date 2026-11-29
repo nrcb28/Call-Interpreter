@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 import java.util.UUID
 import com.callinterpreter.core.AsrChoice
 
-data class LiveTurn(val id:Long,val original:String,val translation:String?=null,val language:String?=null)
+data class LiveTurn(val id:Long,val original:String,val translation:String?=null,val language:String?=null,val translationIssue:String?=null,val completedAtMs:Long?=null,val translationLatencyMs:Long?=null)
 data class LiveState(
     val session:String?=null,val source:String="en",val target:String="es",
     val status:String="Detenido",val partial:String="",val turns:List<LiveTurn> = emptyList(),

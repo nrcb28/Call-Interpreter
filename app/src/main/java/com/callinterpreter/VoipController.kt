@@ -24,12 +24,12 @@ import java.util.concurrent.atomic.*
 
 data class VoipState(
     val session:String?=null,val connected:Boolean=false,val status:String="Sin llamada",
-    val interpreter:String="Sin ASR",val partial:String="",val turns:List<LiveTurn> = emptyList(),
+    val interpreter:String="Sin ASR",val partial:String="",val partialTranslation:String="",val turns:List<LiveTurn> = emptyList(),
     val replies:List<Reply> = emptyList(),val muted:Boolean=false,
     val droppedTx:Long=0,val droppedRx:Long=0,val asrResetsRx:Long=0,val asrResetsTx:Long=0,val inputDbfs:Int=-96,
     val remoteLang:String="en",val nativeLang:String="es",
     val voiceStatus:String="",val voiceBusy:Boolean=false,
-    val telecomRoute:String="",val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localTurns:List<LiveTurn> = emptyList()
+    val telecomRoute:String="",val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localPartialTranslation:String="",val localTurns:List<LiveTurn> = emptyList()
 )
 
 /** Experimental app-to-app transport, owned by a visible foreground service. Never operates on a cellular call. */
@@ -52,6 +52,8 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val asr=Channel<AsrFrame<ByteArray>>(50,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.payload.fill(0)})
         val txAsr=Channel<AsrFrame<ShortArray>>(50,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.payload.fill(0)})
         val txAsrEnabled=AtomicBoolean(false)
+        val rxPartialGate=PartialCaptions();val txPartialGate=PartialCaptions()
+        val rxPartials=Channel<PartialCaption>(Channel.CONFLATED);val txPartials=Channel<PartialCaption>(Channel.CONFLATED)
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
         var ws:WebSocket?=null;var mediaJob:Job?=null;var joinWatchdog:Job?=null
         var focus:AudioFocusRequest?=null;var previousMode:Int?=null
@@ -265,10 +267,52 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         }
     }
 
+    private suspend fun translateLocal(translator:LocalTranslation,text:String,from:String,to:String,timeout:Long=4000):String? {
+        return OfflinePhrases.exact(text,from,to) ?: try{withTimeoutOrNull(timeout){translator.translate(text,from,to)}}
+        catch(e:CancellationException){throw e}catch(e:Exception){null}
+    }
+    private fun clearPartial(s:Session,tx:Boolean){
+        val gate=if(tx)s.txPartialGate else s.rxPartialGate
+        synchronized(gate){
+            gate.invalidate()
+            update(s){if(tx)it.copy(localPartial="",localPartialTranslation="")else it.copy(partial="",partialTranslation="")}
+        }
+    }
+    private fun publishPartial(s:Session,tx:Boolean,text:String){
+        val gate=if(tx)s.txPartialGate else s.rxPartialGate
+        synchronized(gate){
+            val next=gate.offer(text)?:return
+            update(s){if(tx)it.copy(localPartial=next.text,localPartialTranslation="")else it.copy(partial=next.text,partialTranslation="")}
+            (if(tx)s.txPartials else s.rxPartials).trySend(next)
+        }
+    }
+    private suspend fun partialWorker(s:Session,tx:Boolean){
+        val gate=if(tx)s.txPartialGate else s.rxPartialGate
+        val channel=if(tx)s.txPartials else s.rxPartials
+        val translator=LocalTranslation()
+        val from=if(tx)s.nativeLang else s.remoteLang
+        val to=if(tx)s.remoteLang else s.nativeLang
+        var last=0L
+        for(item in channel){
+            if(item.text.length<8 || RuntimePolicy.tier(context)!=QualityTier.FULL)continue
+            val wait=750-(SystemClock.elapsedRealtime()-last)
+            if(wait>0)delay(wait)
+            if(!gate.accepts(item))continue
+            if(tx&&(s.muted.get()||s.telecomMute.get()||s.speech.active()))continue
+            last=SystemClock.elapsedRealtime()
+            val translated=translateLocal(translator,item.text,from,to,1800)?:continue
+            synchronized(gate){
+                if(gate.accepts(item))update(s){
+                    if(tx)it.copy(localPartialTranslation=translated)else it.copy(partialTranslation=translated)
+                }
+            }
+        }
+    }
+
     private suspend fun localInterpreter(s:Session) {
         val models=VoskModels(context);val translator=LocalTranslation()
-        if(!models.ready(s.nativeLang)||!translator.ready(s.nativeLang)||!translator.ready(s.remoteLang)){
-            update(s){it.copy(localInterpreter="Prepara modelo ASR de tu idioma y modelos MT para subtítulos TX.")};return
+        if(!models.ready(s.nativeLang)){
+            update(s){it.copy(localInterpreter="Prepara modelo ASR de tu idioma; voz humana continúa.")};return
         }
         val am=context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val power=context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
@@ -281,15 +325,15 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                 currentCoroutineContext().ensureActive()
                 s.txAsrEnabled.set(true);update(s){it.copy(localInterpreter="ASR TX local; traducción de tu voz")}
                 val finals=Channel<LiveTurn>(6,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
-                    update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==lost.id)it.copy(translation="Omitida por sobrecarga.")else it})}
+                    update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==lost.id)it.copy(translationIssue="Omitida por sobrecarga.")else it})}
                 })
                 try{
                     coroutineScope{
+                        launch(Dispatchers.IO){partialWorker(s,true)}
                         launch(Dispatchers.IO){
                             for(turn in finals){
-                                val translated=try{withTimeoutOrNull(4000){translator.translate(turn.original,s.nativeLang,s.remoteLang)}}
-                                    catch(e:CancellationException){throw e}catch(e:Exception){null}
-                                update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==turn.id)it.copy(translation=translated?:"Traducción no disponible.") else it})}
+                                val translated=translateLocal(translator,turn.original,s.nativeLang,s.remoteLang)
+                                update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==turn.id)it.copy(translation=translated,translationIssue=if(translated==null)"Traducción no disponible."else null,translationLatencyMs=turn.completedAtMs?.let{start->SystemClock.elapsedRealtime()-start}) else it})}
                             }
                         }
                         launch(Dispatchers.Default){
@@ -298,54 +342,56 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                                 for(packet in s.txAsr){
                                     val samples=packet.payload
                                     try{
-                                        if(s.muted.get()||s.telecomMute.get()||s.speech.active()){recognizer.reset();continuity.reset();continue}
-                                        if(continuity.observe(packet.sequence)){recognizer.reset();update(s){it.copy(localPartial="",asrResetsTx=continuity.resets)}}
+                                        if(s.muted.get()||s.telecomMute.get()||s.speech.active()){recognizer.reset();continuity.reset();clearPartial(s,true);continue}
+                                        if(continuity.observe(packet.sequence)){recognizer.reset();clearPartial(s,true);update(s){it.copy(asrResetsTx=continuity.resets)}}
                                         if(recognizer.acceptWaveForm(samples,samples.size)){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)
                                             if(text.isNotBlank()){
-                                                val turn=LiveTurn(++id,text)
-                                                update(s){it.copy(localPartial="",localTurns=(it.localTurns+turn).takeLast(12))}
+                                                clearPartial(s,true)
+                                                val turn=LiveTurn(++id,text,language=s.nativeLang,completedAtMs=SystemClock.elapsedRealtime())
+                                                update(s){it.copy(localTurns=(it.localTurns+turn).takeLast(12))}
                                                 finals.trySend(turn)
                                             }
                                         }else if(SystemClock.elapsedRealtime()-lastPartial>=350){
                                             lastPartial=SystemClock.elapsedRealtime()
-                                            update(s){it.copy(localPartial=JSONObject(recognizer.partialResult).optString("partial").take(1000))}
+                                            publishPartial(s,true,JSONObject(recognizer.partialResult).optString("partial"))
                                         }
                                     }finally{samples.fill(0)}
                                 }
-                            }finally{finals.close()}
+                            }finally{finals.close();s.txPartials.close()}
                         }
                     }
-                }finally{finals.cancel()}
+                }finally{finals.cancel();s.txPartials.cancel();clearPartial(s,true)}
             }
         }
     }
 
     private suspend fun remoteInterpreter(s:Session) {
         val models=VoskModels(context);val translator=LocalTranslation()
-        if(!models.ready(s.remoteLang)||!translator.ready(s.remoteLang)||!translator.ready(s.nativeLang)){
-            update(s){it.copy(interpreter="Prepara el modelo ASR remoto y los idiomas ML Kit; voz humana disponible.")};return
+        if(!models.ready(s.remoteLang)){
+            if(RuntimePolicy.choose(context,s.remoteLang,AsrChoice.WHISPER)==AsrChoice.WHISPER){remoteWhisper(s);return}
+            update(s){it.copy(interpreter="Prepara Vosk remoto o Whisper multilingüe; voz humana disponible.")};return
         }
         VoskModel(models.location(s.remoteLang).absolutePath).use { model ->
             model.recognizer(16000f).use { recognizer ->
                 currentCoroutineContext().ensureActive();s.asrEnabled.set(true)
                 update(s){it.copy(interpreter="ASR RX local; traducción del interlocutor")}
                 val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
-                    update(s){st->st.copy(turns=st.turns.map{if(it.id==lost.id)it.copy(translation="Omitida por sobrecarga.")else it})}
+                    update(s){st->st.copy(turns=st.turns.map{if(it.id==lost.id)it.copy(translationIssue="Omitida por sobrecarga.")else it})}
                 })
                 try {
                     coroutineScope {
+                        launch(Dispatchers.IO){partialWorker(s,false)}
                         launch(Dispatchers.IO){
                             for(turn in finals){
-                                val translated=try{withTimeoutOrNull(4000){translator.translate(turn.original,s.remoteLang,s.nativeLang)}}
-                                    catch(e:CancellationException){throw e}catch(e:Exception){null}
-                                update(s){st->st.copy(turns=st.turns.map{if(it.id==turn.id)it.copy(translation=translated?:"Traducción no disponible.") else it})}
+                                val translated=translateLocal(translator,turn.original,s.remoteLang,s.nativeLang)
+                                update(s){st->st.copy(turns=st.turns.map{if(it.id==turn.id)it.copy(translation=translated,translationIssue=if(translated==null)"Traducción no disponible."else null,translationLatencyMs=turn.completedAtMs?.let{start->SystemClock.elapsedRealtime()-start}) else it})}
                                 if(state.value.turns.lastOrNull()?.id==turn.id){
                                     val replies=mutableListOf<Reply>()
                                     for((intent,english) in ContextualReplies.english(listOfNotNull(turn.original,translated).joinToString("\n"),Tone.NEUTRAL)){
                                         try{
-                                            val foreign=withTimeoutOrNull(2000){translator.translate(english,"en",s.remoteLang)}?:continue
-                                            val native=withTimeoutOrNull(2000){translator.translate(english,"en",s.nativeLang)}?:continue
+                                            val foreign=translateLocal(translator,english,"en",s.remoteLang,2000)?:continue
+                                            val native=translateLocal(translator,english,"en",s.nativeLang,2000)?:continue
                                             replies.add(Reply(foreign,native,intent))
                                         }catch(e:CancellationException){throw e}catch(e:Exception){break}
                                     }
@@ -360,28 +406,78 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                                     val pcm=packet.payload
                                     val samples=ShortArray(pcm.size/2)
                                     try {
-                                        if(continuity.observe(packet.sequence)){recognizer.reset();update(s){it.copy(partial="",asrResetsRx=continuity.resets,replies=emptyList())}}
+                                        if(continuity.observe(packet.sequence)){recognizer.reset();clearPartial(s,false);update(s){it.copy(asrResetsRx=continuity.resets,replies=emptyList())}}
                                         ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
                                         if(recognizer.acceptWaveForm(samples,samples.size)){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)
                                             if(text.isNotBlank()){
-                                                val turn=LiveTurn(++turnId,text)
-                                                update(s){it.copy(partial="",turns=(it.turns+turn).takeLast(12),replies=emptyList())}
+                                                clearPartial(s,false)
+                                                val turn=LiveTurn(++turnId,text,language=s.remoteLang,completedAtMs=SystemClock.elapsedRealtime())
+                                                update(s){it.copy(turns=(it.turns+turn).takeLast(12),replies=emptyList())}
                                                 finals.trySend(turn)
                                             }
                                         } else if(SystemClock.elapsedRealtime()-lastPartial>=350){
                                             lastPartial=SystemClock.elapsedRealtime()
                                             val text=JSONObject(recognizer.partialResult).optString("partial").take(1000)
-                                            update(s){it.copy(partial=text)}
+                                            publishPartial(s,false,text)
                                         }
                                     } finally {samples.fill(0);pcm.fill(0)}
                                 }
-                            } finally {finals.close()}
+                            } finally {finals.close();s.rxPartials.close()}
                         }
                     }
-                } finally {finals.cancel()}
+                } finally {finals.cancel();s.rxPartials.cancel();clearPartial(s,false)}
             }
         }
+    }
+
+    /** Fallback only for RX; avoids loading two Whisper contexts simultaneously in one call. */
+    private suspend fun remoteWhisper(s:Session){
+        val translator=LocalTranslation()
+        val chunks=Channel<FloatArray>(2,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0f);s.droppedRx.incrementAndGet()})
+        s.asrEnabled.set(true)
+        update(s){it.copy(interpreter="Whisper RX local · traducción por fragmentos, idioma acústico automático.")}
+        try{
+            coroutineScope{
+                launch(Dispatchers.Default){
+                    val continuity=StreamContinuity()
+                    SpeechChunker().use{chunker->
+                        try{
+                            for(packet in s.asr){
+                                val pcm=packet.payload;val samples=ShortArray(320)
+                                try{
+                                    if(continuity.observe(packet.sequence)){chunker.reset();update(s){it.copy(asrResetsRx=continuity.resets,replies=emptyList())}}
+                                    ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+                                    val chunk=chunker.accept(samples)
+                                    if(chunk!=null&&chunks.trySend(chunk).isFailure)chunk.fill(0f)
+                                }finally{pcm.fill(0);samples.fill(0)}
+                            }
+                        }finally{chunks.close()}
+                    }
+                }
+                launch(Dispatchers.Default){
+                    var turnId=0L
+                    for(chunk in chunks){
+                        try{
+                            check(RuntimePolicy.tier(context)==QualityTier.FULL)
+                            val started=SystemClock.elapsedRealtime()
+                            val direct=s.nativeLang=="en"
+                            val result=WhisperEngine.transcribe(RuntimePolicy.whisperModel(context).absolutePath,chunk,direct)
+                            ensureActive()
+                            val detected=result.getOrNull(0).orEmpty()
+                            val from=Languages.all.firstOrNull{it.engineTag==detected}?.tag
+                            val text=result.getOrNull(1).orEmpty().trim().take(4000)
+                            if(text.isBlank())continue
+                            val translated=if(direct)text else from?.let{translateLocal(translator,text,it,s.nativeLang)}
+                            ensureActive()
+                            val turn=LiveTurn(++turnId,if(direct)""else text,translated,from?:detected.take(12),
+                                if(translated==null)"Traducción no disponible."else null,started,SystemClock.elapsedRealtime()-started)
+                            update(s){it.copy(turns=(it.turns+turn).takeLast(12),replies=emptyList())}
+                        }finally{chunk.fill(0f)}
+                    }
+                }
+            }
+        }finally{chunks.cancel();clearPartial(s,false)}
     }
 
     internal fun speakApproved(draft:SpokenDraft,provider:VoiceProvider?=null){
@@ -426,7 +522,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
     }
     fun toggleMute() {
         val s=current ?: return
-        val muted=!s.muted.get();s.muted.set(muted);if(muted)stopSpeech();update(s){it.copy(muted=muted,localPartial=if(muted)"" else it.localPartial)}
+        val muted=!s.muted.get();s.muted.set(muted);if(muted){stopSpeech();clearPartial(s,true)};update(s){it.copy(muted=muted)}
     }
     fun end(message:String="Llamada finalizada; contenido eliminado.") {
         val s=current
@@ -434,7 +530,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         current=null;mutable.value=VoipState(status=message)
         if(s==null)return
         s.ws?.cancel();s.joinWatchdog?.cancel();s.mediaJob?.cancel()
-        s.rx.cancel();s.playback.cancel();s.asr.cancel();s.txAsr.cancel()
+        s.rx.cancel();s.playback.cancel();s.asr.cancel();s.txAsr.cancel();s.rxPartials.cancel();s.txPartials.cancel()
         s.record.get()?.let{runCatching{it.stop()}}
         s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}
         synchronized(s.voiceLock){s.codec.close()}
