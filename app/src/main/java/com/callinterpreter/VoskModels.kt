@@ -14,7 +14,18 @@ import org.vosk.Model
  */
 class VoskModels(private val context:Context) {
     companion object {
-        val catalog=mapOf("en" to "vosk-model-small-en-us-0.15","es" to "vosk-model-small-es-0.42")
+        // Official lightweight candidates, all listed under Apache 2.0 at alphacephei.com/vosk/models.
+        // Imported weights are not bundled, signed or device-validated by this app.
+        val catalog=linkedMapOf(
+            "en" to "vosk-model-small-en-us-0.15", "es" to "vosk-model-small-es-0.42",
+            "fr" to "vosk-model-small-fr-0.22", "de" to "vosk-model-small-de-0.15",
+            "it" to "vosk-model-small-it-0.22", "pt" to "vosk-model-small-pt-0.3",
+            "zh-Hans" to "vosk-model-small-cn-0.22", "ru" to "vosk-model-small-ru-0.22",
+            "ja" to "vosk-model-small-ja-0.22", "hi" to "vosk-model-small-hi-0.22",
+            "tr" to "vosk-model-small-tr-0.3", "nl" to "vosk-model-small-nl-0.22",
+            "pl" to "vosk-model-small-pl-0.22", "fa" to "vosk-model-small-fa-0.42",
+            "vi" to "vosk-model-small-vn-0.4"
+        )
         const val MAX_ARCHIVE=150L*1024*1024
         const val MAX_EXPANDED=500L*1024*1024
     }

@@ -97,9 +97,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                 Text("La sesión de micrófono solo comienza desde esta pantalla con autorización y notificación. No se graba un archivo.")
                 if(!active){
                     Text("Idioma ASR de origen")
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        listOf("en","es").forEach{tag->FilterChip(selected=source==tag,onClick={source=tag;hash=""},label={Text(tag.uppercase())})}
-                    }
+                    LanguagePicker("Origen ASR (15 modelos candidatos)",source,{source=it;hash=""},VoskModels.catalog.keys)
                     LanguagePicker("Traducción a",target,{target=it})
                     Text("Modelo: "+VoskModels.catalog[source])
                     Text(if(ready)"Modelo ASR instalado" else "Modelo ASR ausente")

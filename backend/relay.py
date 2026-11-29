@@ -14,6 +14,8 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 PACKET_SIZE = 668  # 12-byte nonce + 640 bytes PCM + 16-byte GCM tag
 MAX_ROOMS = 128
 MAX_QUEUE = 32
+MAX_RETIRED = 4096
+RETIRED_TTL = 24 * 60 * 60
 MAX_LIFETIME = 45 * 60
 JOIN_TIMEOUT = 120
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -29,6 +31,7 @@ class Room:
     sealed: bool = False
 
 rooms: dict[str, Room] = {}
+retired: dict[str, float] = {}
 lock = asyncio.Lock()
 
 def authorized(room_id: str, header: str) -> bool:
@@ -41,9 +44,14 @@ def authorized(room_id: str, header: str) -> bool:
 
 async def join(room_id: str, peer: Peer) -> Room | None:
     async with lock:
+        now = time.monotonic()
+        for expired in [key for key, until in retired.items() if until <= now]:
+            retired.pop(expired, None)
+        if room_id in retired:
+            return None
         room = rooms.get(room_id)
         if room is None:
-            if len(rooms) >= MAX_ROOMS:
+            if len(rooms) >= MAX_ROOMS or len(retired) + len(rooms) >= MAX_RETIRED:
                 return None
             room = rooms[room_id] = Room()
         if room.sealed or len(room.peers) >= 2:
@@ -67,6 +75,7 @@ async def leave(room_id: str, room: Room, peer: Peer) -> None:
             other.queue.put_nowait("peer_left")
         if not room.peers and rooms.get(room_id) is room:
             rooms.pop(room_id, None)
+            retired[room_id] = time.monotonic() + RETIRED_TTL
 
 async def relay_packet(room: Room, sender: Peer, packet: bytes) -> None:
     async with lock:

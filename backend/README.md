@@ -18,3 +18,5 @@ python -m pytest -q
 ```
 
 Protocol: create a fresh high-entropy invite per call. Clients derive an authentication key and a distinct AES-GCM media key. The server verifies the room digest and auth token, allows two connections, emits waiting/ready/peer_left, then forwards opaque 668-byte frames. This is a custom experimental transport, not WebRTC, SIP or an audited end-to-end encryption protocol. Do not use for sensitive production calls until independent security and reliability review. TLS remains mandatory.
+
+Invitations are retired for 24 hours after the last peer leaves, in bounded process-local memory. Restarting the process loses this retirement list, and expiry allows reuse. Clients must generate a new invitation every time. A persistent shared revocation store is required before multi-instance production deployment.

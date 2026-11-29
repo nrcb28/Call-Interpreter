@@ -52,3 +52,14 @@ def test_bad_token():
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect("/v1/rooms/" + room, headers={"Authorization":"Bearer "+"00"*32}):
                 pass
+
+
+def test_invite_cannot_be_reused_after_close():
+    room, headers = credentials()
+    path = "/v1/rooms/" + room
+    with TestClient(app) as client:
+        with client.websocket_connect(path, headers=headers) as a:
+            assert a.receive_text() == "waiting"
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(path, headers=headers):
+                pass

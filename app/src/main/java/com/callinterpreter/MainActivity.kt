@@ -86,7 +86,7 @@ class MainActivity:ComponentActivity() {
 }
 
 @Composable
-internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
+internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,allowed:Set<String> = Languages.all.map{it.tag}.toSet()) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     Column {
@@ -97,7 +97,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
             }
             DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false; query="" }) {
                 OutlinedTextField(query,{ query=it },label={ Text("Buscar idioma") },singleLine=true,modifier=Modifier.padding(8.dp))
-                Languages.all.filter { it.name.contains(query,true)||it.tag.contains(query,true) }.forEach { lang ->
+                Languages.all.filter { it.tag in allowed && (it.name.contains(query,true)||it.tag.contains(query,true)) }.forEach { lang ->
                     DropdownMenuItem(text={ Text(lang.name+" · "+lang.tag) },onClick={ onSelect(lang.tag); expanded=false; query="" })
                 }
             }

@@ -10,8 +10,8 @@ Implementación incremental de la especificación v6.0 (29/11/2026). **No es una
 - Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por intención y tono, copia y edición.
 - Glosario temporal por par, extractos revisables, diagnóstico P50/P95 sin contenido y reducción de destinos bajo presión térmica, RAM o ahorro de batería.
 - Panel flotante manual opcional, con permiso de Android y cierre al bloquear pantalla; continuidad de mejor esfuerzo.
-- Laboratorio VoIP app a app en primer plano: relay WSS propio, invitación aleatoria, PCM cifrado AES-GCM, reproducción RX, ASR remoto y traducción cuando los modelos están instalados. Requiere desplegar el relay; no PSTN/SIP/Core-Telecom.
-- Laboratorio presencial continuo Vosk (inglés y español), importación local verificada de ZIP, traducción de finales y servicio visible con notificación de detención. Experimental: requiere modelos y pruebas físicas.
+- Laboratorio VoIP app a app en primer plano: relay WSS propio, invitación aleatoria, PCM cifrado AES-GCM, reproducción RX, ASR remoto de 15 idiomas candidatos y traducción cuando los modelos están instalados. Requiere desplegar el relay; no PSTN/SIP/Core-Telecom.
+- Laboratorio presencial continuo Vosk (15 idiomas candidatos), importación local verificada de ZIP, traducción de finales y servicio visible con notificación de detención. Experimental: requiere modelos y pruebas físicas.
 - Dictado breve exclusivamente con el reconocedor local de Android 12+ cuando esté disponible, en modo presencial.
 - TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
 - Laboratorio Voice Twin para PC: alta explícita de voz propia, perfil cifrado y previsualización OpenVoice V2/MeloTTS en seis idiomas candidatos. Requiere modelos externos; sin integración Android/VoIP ni verificación física.

@@ -8,7 +8,7 @@
 | TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
 | VoIP / SIP / PSTN | Prototipo app a app con relay WSS y PCM cifrado, sin WebRTC/SIP/Core-Telecom/PSTN; no probado entre dos teléfonos |
 | Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
-| ASR streaming / VAD | Laboratorio presencial Vosk en/es con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
+| ASR streaming / VAD | Laboratorio presencial Vosk con 15 modelos candidatos con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
 | Segundo plano | Overlay manual de mejor esfuerzo y FGS microphone presencial explícito; notificación de detención, sin reinicio automático; pendiente prueba física |
 | Voice Twin | Política de aprobación Android y laboratorio PC OpenVoice V2 con perfil cifrado y preview; modelos externos no probados; sin inyección de voz ni alta Android |
 | IA local generativa | No implementada; plantillas deterministas |

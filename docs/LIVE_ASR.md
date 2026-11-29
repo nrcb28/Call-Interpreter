@@ -2,7 +2,7 @@
 
 Esta implementación experimental utiliza Vosk 0.3.75 y JNA 5.18.1 en vez de sherpa-onnx como primer runtime de reconocimiento continuo. No es un adaptador de telefonía.
 
-- Modelos iniciales: vosk-model-small-en-us-0.15 y vosk-model-small-es-0.42 (la página oficial los lista con licencia Apache 2.0). No se incluyen pesos ni hashes inventados. Revisar la licencia de cada descarga.
+- Catálogo ampliado a 15 idiomas candidatos: en, es, fr, de, it, pt, zh-Hans, ru, ja, hi, tr, nl, pl, fa y vi. Modelos exactos y versiones en VoskModels.kt, contrastados con el catálogo oficial Apache 2.0. No se incluyen pesos ni hashes inventados. Revisar licencia y medir exactitud por idioma antes de distribuir. El selector solo muestra estos candidatos.
 - Fuente: https://alphacephei.com/vosk/models
 - Runtime: https://github.com/alphacep/vosk-api
 - Descarga el archivo oficial, verifica procedencia y SHA-256 por un canal de confianza. Importa el ZIP. El hash suministrado detecta cambios respecto de ese valor, no prueba identidad del editor; falta catálogo propio firmado.

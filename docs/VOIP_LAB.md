@@ -3,7 +3,7 @@
 No sustituye Google Teléfono y no conecta con la red telefónica pública. Se eligió un transporte experimental WSS + PCM de 16 kHz para comprobar pistas propias, subtítulos y traducción sin depender de un proveedor SIP. No es WebRTC ni una solución de producción.
 
 1. Desplegar backend/relay.py detrás de TLS con certificado de confianza, un único proceso, sin logs de cabeceras ni medios. El puerto HTTP del contenedor no debe ser público.
-2. En ambos Android, preparar permisos y modelos de traducción. Para ASR de interlocutor inglés/español, importar el modelo Vosk correspondiente mediante el laboratorio presencial.
+2. En ambos Android, preparar permisos y modelos de traducción. Para ASR de interlocutor de cualquiera de los 15 idiomas candidatos, importar el modelo Vosk correspondiente mediante el laboratorio presencial.
 3. En modo VoIP abrir el laboratorio, introducir el mismo endpoint wss://servidor, generar código nuevo en un dispositivo y compartirlo en privado con el otro. Ambos participantes autorizan micrófono y tratamiento.
 4. Al estar ambos conectados se activa audio local y remoto en la propia app. Solo RX entra al ASR del interlocutor. La traducción y sugerencias no bloquean la llamada; no se transmite texto generado.
 5. Silenciar afecta al envío, no desactiva el micrófono del sistema. Colgar termina audio, claves y estado de UI; abandonar la Activity también termina la llamada.

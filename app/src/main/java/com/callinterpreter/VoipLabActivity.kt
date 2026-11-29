@@ -63,7 +63,7 @@ class VoipLabActivity:ComponentActivity() {
                     Text("Comparte el código únicamente con el interlocutor autorizado por un canal de confianza. Genera uno nuevo para cada llamada.")
                     LanguagePicker("Idioma del interlocutor",remote,{remote=it})
                     LanguagePicker("Mi idioma",native,{native=it})
-                    Text("ASR remoto experimental: inglés/español con modelo Vosk instalado. Sin modelo, funciona solo voz.")
+                    Text("ASR remoto experimental: 15 idiomas candidatos Vosk. Sin modelo compatible instalado, funciona solo voz.")
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
                     Button(onClick={connect(endpoint,code,remote,native,consent);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text("Conectar")}
                 }else{
