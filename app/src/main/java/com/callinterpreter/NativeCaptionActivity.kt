@@ -34,6 +34,8 @@ class NativeCaptionActivity:ComponentActivity(){
     private var mini by mutableStateOf(false)
     private var notice by mutableStateOf("")
     private var registered=false
+    private var modelCheckRevision by mutableIntStateOf(0)
+    override fun onResume(){super.onResume();modelCheckRevision++}
     private val screenOff=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){NativeCaptionSession.stop("Pantalla apagada.");finish()}}
     private fun callActive()=(getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_IN_CALL
     private fun locked()=(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
@@ -64,7 +66,7 @@ class NativeCaptionActivity:ComponentActivity(){
             var chosen by remember(s.epoch){mutableStateOf("")}
             var inCall by remember{mutableStateOf(false)}
             var modelsReady by remember(source,target){mutableStateOf<Boolean?>(null)}
-            LaunchedEffect(source,target,s.phase){
+            LaunchedEffect(source,target,s.phase,modelCheckRevision){
                 if(s.phase==0){
                     modelsReady=null
                     modelsReady=try{withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(source)&&engine.ready(target)}==true}
@@ -120,6 +122,7 @@ class NativeCaptionActivity:ComponentActivity(){
                         OutlinedButton(onClick=::settings,modifier=Modifier.fillMaxWidth()){Text("Gestionar servicio de accesibilidad")}
                         Text("En Ajustes, activa Subtítulos automáticos y subtitular llamadas. Android puede impedir autorizar este servicio; no desactives protecciones.")
                         Text(when(modelsReady){true->"Paquetes locales preparados";false->"Faltan modelos o no se pudieron comprobar.";null->"Comprobando modelos locales…"})
+                        if(modelsReady==false)TextButton(onClick={modelCheckRevision++}){Text("Volver a comprobar modelos")}
                         if(modelsReady==false)OutlinedButton(onClick={NativeCaptionSession.stop();startActivity(Intent(this@NativeCaptionActivity,SetupActivity::class.java))}){Text("Preparar idiomas")}
                         Row{Checkbox(consent,{consent=it});Text("He informado a todos los participantes. Autorizo esta prueba local, visible y temporal.")}
                         Button(onClick={NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
