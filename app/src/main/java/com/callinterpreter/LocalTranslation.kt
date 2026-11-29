@@ -12,6 +12,7 @@ class LocalTranslation {
     private fun model(tag:String)=TranslateRemoteModel.Builder(Languages.engine(tag)).build()
     suspend fun ready(tag:String):Boolean = Languages.engine(tag)=="en" || manager.isModelDownloaded(model(tag)).await()
     suspend fun download(tag:String,wifiOnly:Boolean) {
+        check(!BuildConfig.STRICT_OFFLINE){"Downloads disabled in strict offline build"}
         if (ready(tag)) return
         val builder=DownloadConditions.Builder()
         if(wifiOnly) builder.requireWifi()

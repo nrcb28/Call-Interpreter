@@ -90,6 +90,8 @@ class CompatibilityActivity:ComponentActivity(){
                         Text("Dictado Android local disponible: "+s.onDeviceDictation)
                         if(s.pageBytes==16384L&&VoskRuntime.included)Text("16 KiB: comprueba las bibliotecas nativas. Si no funcionan, prueba Lite.",color=MaterialTheme.colorScheme.error)
                     }}
+                    Text("Permiso INTERNET concedido: "+(checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED))
+                    Text("Modo estricto: "+BuildConfig.STRICT_OFFLINE)
                     Text("Motores incluidos en este APK",style=MaterialTheme.typography.titleMedium)
                     Text("Vosk: "+VoskRuntime.included+" · Whisper: "+WhisperEngine.included)
                     Text("Gemini Nano: "+NanoEngine.included+" · PocketTTS: "+PocketVoiceEngine.included)

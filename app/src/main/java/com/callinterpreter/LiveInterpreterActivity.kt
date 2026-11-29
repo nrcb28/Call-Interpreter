@@ -111,7 +111,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                     Text(if(ready)"Modelo ASR instalado" else "Modelo ASR ausente")
                     if(!ready){
                         Text("Descarga el ZIP oficial. Verifica su procedencia y SHA-256 antes de importarlo. No se distribuyen pesos en este repositorio.")
-                        OutlinedButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://alphacephei.com/vosk/models")))}){Text("Catálogo oficial Vosk")}
+                        if(!BuildConfig.STRICT_OFFLINE)OutlinedButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://alphacephei.com/vosk/models")))}){Text("Catálogo oficial Vosk")}
                         OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         Button(onClick={importModel(source,hash)},enabled=VoskRuntime.included&&!s.importing&&hash.length==64){Text("Importar ZIP")}
                     } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text(stringResource(R.string.ui_remove_model))}

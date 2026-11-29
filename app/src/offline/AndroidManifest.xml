@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" tools:node="remove"/>
+    <application>
+        <activity android:name=".PrivateApiActivity" tools:node="remove"/>
+        <activity android:name=".WebRtcActivity" tools:node="remove"/>
+        <activity android:name=".VoipLabActivity" tools:node="remove"/>
+        <service android:name=".VoipSessionService" tools:node="remove"/>
+    </application>
+</manifest>

@@ -6,12 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 // Experimental Nano SDK is isolated from the default build.
+val strictOffline = providers.gradleProperty("strictOffline").map { it == "true" }.orElse(false).get()
 val enableVosk = providers.gradleProperty("enableVosk").map { it != "false" }.orElse(true).get()
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
 val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(false).get()
 val enablePocket = providers.gradleProperty("enablePocket").map { it == "true" }.orElse(false).get()
+require(!strictOffline || (!enableNano && !enableTelecom && !enableWebRtc)) { "Strict offline excludes Nano preparation and network call adapters" }
 val sherpaAar = file("libs/sherpa-onnx-2.0.3.aar")
 if (enablePocket) {
     require(sherpaAar.isFile) { "Obtain the verified sherpa-onnx 2.0.3 AAR; see docs/POCKET.md" }
@@ -19,6 +21,10 @@ if (enablePocket) {
     require(sha == "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50") { "Sherpa AAR SHA-256 mismatch" }
 }
 android {
+    if(strictOffline){
+        sourceSets["debug"].manifest.srcFile("src/offline/AndroidManifest.xml")
+        sourceSets["release"].manifest.srcFile("src/offline/AndroidManifest.xml")
+    }
     sourceSets["main"].java.srcDir(if (enableVosk) "src/vosk/kotlin" else "src/noVosk/kotlin")
     sourceSets["main"].java.srcDir(if (enablePocket) "src/pocket/kotlin" else "src/noPocket/kotlin")
     sourceSets["main"].java.srcDir(if (enableWebRtc) "src/webrtc/kotlin" else "src/noWebrtc/kotlin")
@@ -41,8 +47,9 @@ android {
         applicationId = "com.callinterpreter"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = if(enableVosk) "0.5.0-alpha" else "0.5.0-alpha-lite"
+        versionCode = 6
+        versionName = if(strictOffline) "0.6.0-alpha-offline" else if(enableVosk) "0.6.0-alpha" else "0.6.0-alpha-lite"
+        buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -50,7 +57,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")

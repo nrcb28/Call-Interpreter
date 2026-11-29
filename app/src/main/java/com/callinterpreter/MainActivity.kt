@@ -39,6 +39,7 @@ class MainActivity:ComponentActivity() {
     }
     private fun startDictation(speaker:Speaker) {
         val s=vm.state
+        if(BuildConfig.STRICT_OFFLINE){dictationStatus="Edición estricta: usa Vosk o Whisper locales.";return}
         if(s.mode!=Mode.FACE_TO_FACE || !s.active || s.paused || s.busy) return
         if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || (LiveStore.state.value.session!=null || VoipServiceStore.isActive())){dictationStatus="Micrófono no disponible: hay otra sesión o comunicación activa.";return}
         if(!dictation.available()) {dictationStatus="Reconocimiento local no disponible en este dispositivo.";return}
@@ -61,7 +62,7 @@ class MainActivity:ComponentActivity() {
         super.onCreate(savedInstanceState)
         if(!VoipServiceStore.isActive())cacheDir.listFiles()?.filter{it.name.startsWith("ci-tts-")&&it.name.endsWith(".wav")}?.forEach{it.delete()}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
+        if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
         setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))}) } }
     }
@@ -130,10 +131,11 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
         Text(if(VoskRuntime.included)"ALPHA · Procesamiento local · Historial opcional cifrado" else "ALPHA LITE · Sin Vosk/JNA · Historial opcional cifrado",style=MaterialTheme.typography.labelMedium)
+        if(BuildConfig.STRICT_OFFLINE)Text("Edición estricta: APK sin permiso INTERNET. Importa modelos desde archivos locales. El dictado y TTS de proveedores externos están desactivados.",style=MaterialTheme.typography.bodyMedium)
         Text("Controles principales localizados ES/EN/FR/DE/IT/PT según idioma del sistema; mensajes avanzados todavía en español.",style=MaterialTheme.typography.labelSmall)
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ui_modality),style=MaterialTheme.typography.titleMedium)
-            Mode.entries.forEach { mode ->
+            Mode.entries.filter{!BuildConfig.STRICT_OFFLINE||it!=Mode.VOIP}.forEach { mode ->
                 Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
                     Mode.FACE_TO_FACE -> "Presencial · texto manual"
@@ -147,7 +149,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             })
             if(s.mode==Mode.PHONE_COMPANION) OutlinedButton(onClick=openOverlay) { Text("Abrir panel flotante manual") }
             if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick=openLive) {Text("Interpretación continua presencial (experimental)")}
-            if(s.mode==Mode.VOIP) {
+            if(s.mode==Mode.VOIP&&!BuildConfig.STRICT_OFFLINE) {
                 OutlinedButton(onClick=openVoip) {Text("Abrir llamada experimental app a app")}
                 OutlinedButton(onClick=openWebRtc){Text("Laboratorio WebRTC nativo")}
                 OutlinedButton(onClick={showSip=true}){Text("Laboratorio SIP en navegador")}
@@ -175,11 +177,11 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Text(stringResource(R.string.ui_translation_packs),style=MaterialTheme.typography.titleMedium)
                 Text("El soporte de voz y ASR es independiente. Las descargas usan Internet; traducción sin backend de contenido.")
                 Row { Checkbox(wifiOnly,{wifiOnly=it}); Text("Descargar solo por Wi-Fi",modifier=Modifier.padding(top=12.dp)) }
-                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!s.active&&!s.busy){Text(stringResource(R.string.ui_prepare_models))}
+                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_prepare_models))}
                 LanguagePicker("Paquete individual",packageTag,{packageTag=it})
                 Text(if(packageTag=="en") "Inglés: base del motor" else when(s.models[packageTag]){true->"Instalado";false->"No instalado";null->"Estado sin comprobar"})
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
+                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
                     OutlinedButton(onClick={vm.delete(packageTag)},enabled=!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
                 }
                 OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
@@ -294,7 +296,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         OutlinedButton(onClick=openWhisper){Text("Laboratorio Whisper multilingüe")}
         OutlinedButton(onClick=openPocket){Text("Voice Twin local · PocketTTS")}
         OutlinedButton(onClick=openCompatibility){Text("Compatibilidad y modelos del dispositivo")}
-        OutlinedButton(onClick=openPrivateApi){Text("API privada de traducción (opcional)")}
+        if(!BuildConfig.STRICT_OFFLINE)OutlinedButton(onClick=openPrivateApi){Text("API privada de traducción (opcional)")}
         Card{Column(Modifier.padding(12.dp)){
             Text("Preferencias locales",style=MaterialTheme.typography.titleMedium)
             Text("Guarda idiomas actuales, tono, motor preferido y tamaño de subtítulos. Nunca texto, credenciales ni autorizaciones.")
