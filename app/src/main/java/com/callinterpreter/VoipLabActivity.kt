@@ -33,6 +33,8 @@ import com.callinterpreter.core.AsrChoice
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
+    private var checkRevision by mutableIntStateOf(0)
+    override fun onResume(){super.onResume();checkRevision++}
     private var pocketAuthAt by mutableLongStateOf(-1L)
     private var screenEpoch by mutableLongStateOf(0L)
     private var awaitingCredential=false
@@ -85,6 +87,25 @@ class VoipLabActivity:ComponentActivity() {
             var remote by remember{mutableStateOf(prefs.source)}
             var native by remember{mutableStateOf(prefs.native)}
             var callAsr by remember{mutableStateOf(prefs.asr)}
+            var allowVoiceOnly by remember(remote,native,callAsr,checkRevision){mutableStateOf(false)}
+            var prepared by remember(remote,native,callAsr,checkRevision){mutableStateOf<Boolean?>(null)}
+            var checkText by remember(remote,native,callAsr,checkRevision){mutableStateOf("Comprobando preparación…")}
+            LaunchedEffect(remote,native,callAsr,checkRevision,s.session){
+                if(s.session!=null)return@LaunchedEffect
+                prepared=null;allowVoiceOnly=false
+                try{
+                    val available=RuntimePolicy.choose(this@VoipLabActivity,remote,callAsr)
+                    val direct=available==AsrChoice.WHISPER&&native=="en"
+                    val mt=if(direct||remote==native)true else if(BuildConfig.MLKIT_INCLUDED)withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(remote)&&engine.ready(native)} else false
+                    val ok=available!=null&&mt==true
+                    prepared=ok
+                    checkText=buildString{
+                        append(if(available==null)"Falta un modelo ASR compatible o recursos suficientes." else "Motor RX previsto: "+available.name+".")
+                        append(if(mt==true)" Traducción preparada según paquetes comprobados." else if(mt==null)" No se pudo comprobar MT a tiempo." else " Faltan paquetes MT para traducción libre.")
+                        append(" No es una prueba de voz; los recursos pueden cambiar.")
+                    }
+                }catch(e:CancellationException){throw e}catch(e:Exception){prepared=false;checkText="No se pudo comprobar la preparación. Revisa modelos y recursos."}
+            }
             var consent by remember{mutableStateOf(false)}
             var showCode by remember{mutableStateOf(false)}
             var draft by remember{mutableStateOf<SpokenDraft?>(null)}
@@ -109,13 +130,16 @@ class VoipLabActivity:ComponentActivity() {
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Llamada traducida",style=MaterialTheme.typography.headlineMedium)
                 CallStatePanel(if(s.connected)"Llamada conectada" else if(active)"Conectando…" else "Configura tu llamada",if(s.connected)s.nativeLang+" ↔ "+s.remoteLang+" · "+(if(s.muted)"Micrófono silenciado" else "Micrófono activo") else "Dos instancias · relay WSS propio",s.connected)
-                if(!active)Text("VoIP experimental, sin auditoría independiente. No es Google Teléfono, PSTN ni SIP. No usar para conversaciones sensibles.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(!active){
-                    OutlinedTextField(endpoint,{endpoint=it},label={Text("Relay wss://servidor")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                    OutlinedTextField(code,{code=it.trim().take(43)},label={Text("Código de invitación de un solo uso")},singleLine=true,
+                    Text("No recibe llamadas de tu número SIM. Necesitas otro teléfono con Call Interpreter y un servidor relay propio. No usar para conversaciones sensibles.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CallHelpActivity::class.java))},modifier=Modifier.fillMaxWidth()){Text("Cómo configurar y probar una llamada")}
+                }
+                if(!active){
+                    OutlinedTextField(endpoint,{endpoint=it.take(500);consent=false},label={Text("Dirección del relay privado (wss://…)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(code,{code=it.trim().take(43);consent=false},label={Text("Código de invitación de un solo uso")},singleLine=true,
                         visualTransformation=if(showCode)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        OutlinedButton(onClick={RoomInvite.create().use{code=it.code}}){Text(stringResource(R.string.ui_generate))}
+                        OutlinedButton(onClick={RoomInvite.create().use{code=it.code};consent=false}){Text(stringResource(R.string.ui_generate))}
                         OutlinedButton(onClick={showCode=!showCode}){Text(if(showCode)"Ocultar" else "Mostrar")}
                         OutlinedButton(onClick={copy(code)},enabled=code.length==43){Text(stringResource(R.string.ui_copy))}
                     }
@@ -124,11 +148,21 @@ class VoipLabActivity:ComponentActivity() {
                     LanguagePicker("Mi idioma",native,{native=it;consent=false})
                     Text("Reconocimiento de la voz recibida")
                     AsrChoice.entries.forEach{item->Row{RadioButton(callAsr==item,{callAsr=item;consent=false});Text(item.name,modifier=Modifier.padding(top=10.dp))}}
-                    val available=RuntimePolicy.choose(this@VoipLabActivity,remote,callAsr)
-                    Text(if(available==null)"Sin motor RX preparado: solo voz humana." else "Motor previsto RX: "+available.name+" (sujeto a recursos al conectar).")
+                    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text(if(prepared==true)"Preparación de subtítulos" else "Revisa antes de conectar",style=MaterialTheme.typography.titleMedium)
+                        Text(checkText)
+                        if(prepared==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        OutlinedButton(onClick={checkRevision++;consent=false}){Text("Volver a comprobar")}
+                        if(prepared==false){
+                            OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,SetupActivity::class.java))}){Text("Preparar paquetes de traducción")}
+                            OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,LiveInterpreterActivity::class.java))}){Text("Preparar modelo Vosk")}
+                            if(WhisperEngine.included)OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,WhisperActivity::class.java))}){Text("Preparar modelo Whisper")}
+                            Row{Checkbox(allowVoiceOnly,{allowVoiceOnly=it;consent=false});Text("Acepto conectar aunque no haya traducción.",modifier=Modifier.padding(top=10.dp))}
+                        }
+                    }}
                     Text("ASR remoto: Vosk si está preparado; Whisper multilingüe por fragmentos si falta Vosk y hay recursos. Si no hay motor compatible, continúa la voz humana.")
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
-                    Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
+                    Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=consent&&(prepared==true||prepared==false&&allowVoiceOnly)&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(if(prepared==true)"Conectar con subtítulos previstos" else "Conectar sin garantía de traducción")}
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
                     OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected,modifier=Modifier.fillMaxWidth()){Text("Abrir subtítulos grandes/flotantes")}
