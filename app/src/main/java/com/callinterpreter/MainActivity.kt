@@ -56,7 +56,7 @@ class MainActivity:ComponentActivity() {
             }
         })
     }
-    private fun stopDictation() {requestedSpeaker=null;dictation.cancel();dictationStatus=""}
+    private fun stopDictation() {requestedSpeaker=null;if(!BuildConfig.STRICT_OFFLINE)dictation.cancel();dictationStatus=""}
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)

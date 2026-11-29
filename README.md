@@ -62,3 +62,5 @@ Android also includes an optional private text API screen. Issue a token with `p
 
 ## 0.6.0-alpha — offline
 Strict build `gradle -PstrictOffline=true :app:assembleDebug` removes Internet permission and network calling/API components. Includes a 33-phrase six-language repertoire, temporary verified TSV packs, local contextual replies, optional direct Whisper speech-to-English and TXT/simple SRT translation. Models must be imported/prepared; no universal free-text translation on a clean install without models. See [offline edition](docs/OFFLINE.md). No build/device certification yet.
+
+0.6 call interpretation: provisional bidirectional Vosk captions, selectable receiver ASR with optional Whisper fallback, private-LAN relay, separate final/suggestion queues, approved spoken translated phrases, PiP captions. No access to cellular call audio or verified end-to-end latency yet.

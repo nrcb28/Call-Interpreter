@@ -29,6 +29,7 @@ import com.callinterpreter.core.RoomInvite
 import com.callinterpreter.core.SpokenDraft
 import com.callinterpreter.core.SpokenReply
 import com.callinterpreter.core.OfflinePhrases
+import com.callinterpreter.core.AsrChoice
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
@@ -50,7 +51,7 @@ class VoipLabActivity:ComponentActivity() {
     private val micPermission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
         notice="Revisa permisos; autoriza y pulsa conectar de nuevo."
     }
-    private fun connect(url:String,code:String,remote:String,native:String,consent:Boolean){
+    private fun connect(url:String,code:String,remote:String,native:String,consent:Boolean,asr:AsrChoice){
         if(!consent || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
         val permissions=mutableListOf<String>()
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)permissions.add(Manifest.permission.RECORD_AUDIO)
@@ -62,7 +63,7 @@ class VoipLabActivity:ComponentActivity() {
         if(!manager.areNotificationsEnabled() || manager.getNotificationChannel(VoipSessionService.CHANNEL).importance==NotificationManager.IMPORTANCE_NONE){
             notice="Activa las notificaciones para poder colgar desde segundo plano.";return
         }
-        val id=VoipServiceStore.reserve(url,code,remote,native)?:run{notice="Ya hay una sesión o importación activa.";return}
+        val id=VoipServiceStore.reserve(url,code,remote,native,asr)?:run{notice="Ya hay una sesión o importación activa.";return}
         try{
             startForegroundService(Intent(this,VoipSessionService::class.java)
                 .setAction(VoipSessionService.START).putExtra(VoipSessionService.OWNER,id))
@@ -83,6 +84,7 @@ class VoipLabActivity:ComponentActivity() {
             val prefs=remember{PreferenceStore(this@VoipLabActivity).load()}
             var remote by remember{mutableStateOf(prefs.source)}
             var native by remember{mutableStateOf(prefs.native)}
+            var callAsr by remember{mutableStateOf(prefs.asr)}
             var consent by remember{mutableStateOf(false)}
             var showCode by remember{mutableStateOf(false)}
             var draft by remember{mutableStateOf<SpokenDraft?>(null)}
@@ -118,11 +120,15 @@ class VoipLabActivity:ComponentActivity() {
                         OutlinedButton(onClick={copy(code)},enabled=code.length==43){Text(stringResource(R.string.ui_copy))}
                     }
                     Text("Comparte el código únicamente con el interlocutor autorizado por un canal de confianza. Genera uno nuevo para cada llamada.")
-                    LanguagePicker("Idioma del interlocutor",remote,{remote=it})
-                    LanguagePicker("Mi idioma",native,{native=it})
+                    LanguagePicker("Idioma del interlocutor",remote,{remote=it;consent=false})
+                    LanguagePicker("Mi idioma",native,{native=it;consent=false})
+                    Text("Reconocimiento de la voz recibida")
+                    AsrChoice.entries.forEach{item->Row{RadioButton(callAsr==item,{callAsr=item;consent=false});Text(item.name,modifier=Modifier.padding(top=10.dp))}}
+                    val available=RuntimePolicy.choose(this@VoipLabActivity,remote,callAsr)
+                    Text(if(available==null)"Sin motor RX preparado: solo voz humana." else "Motor previsto RX: "+available.name+" (sujeto a recursos al conectar).")
                     Text("ASR remoto: Vosk si está preparado; Whisper multilingüe por fragmentos si falta Vosk y hay recursos. Si no hay motor compatible, continúa la voz humana.")
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
-                    Button(onClick={connect(endpoint,code,remote,native,consent);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
+                    Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
                     OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected){Text("Abrir subtítulos grandes/flotantes")}

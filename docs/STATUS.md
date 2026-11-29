@@ -91,3 +91,8 @@ Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada 
 - Repertorio 33 frases × 6 idiomas y paquetes TSV temporales verificados; respuestas contextuales pretraducidas y marcado de coincidencia exacta. No traductor general sin modelos.
 - Whisper directo al inglés de archivos y fragmentos presenciales; no genera texto original en ese modo. TXT/SRT local, límites, líneas sin traducir conservadas y exportación explícita de texto.
 - Pendiente ejecución Android/NDK, pruebas en modo avión, revisión lingüística y de seguridad. Google Teléfono permanece manual.
+
+### 0.6 — interpretación de llamadas propias
+- RX/TX Vosk: traducción provisional local, limitada a una revisión vigente por dirección y a recursos FULL; originales definitivos preservados y estados de error separados del texto traducido. Traducciones definitivas y sugerencias en colas distintas. Selección RX AUTO/VOSK/WHISPER; Whisper opcional por bloques con detección de idioma y traducción directa a inglés, sin original en ese modo. Sin Whisper TX simultáneo.
+- Revisión y síntesis autorizada de frases propias ya traducidas, y subtítulos provisionales en PiP. Medición del procesamiento tras cierre de frase Vosk o inicio de inferencia Whisper (no latencia extremo a extremo). Sin transmisión automática de texto provisional.
+- Voz y señalización requieren red privada WSS, pero ASR/MT funcionan localmente con modelos preparados; no se llama a APIs privadas para subtítulos. Edición estricta sin INTERNET no realiza llamadas. No acceso al audio celular de Google Teléfono. Validación Android y dos dispositivos pendiente.

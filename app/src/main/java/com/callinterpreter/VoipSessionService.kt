@@ -92,7 +92,7 @@ class VoipSessionService:Service() {
                     startForeground(NOTIFICATION_ID,callNotification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
                 else startForeground(NOTIFICATION_ID,callNotification)
             };controller=c
-            c.connect(request.endpoint,request.invite,request.remote,request.native,true)
+            c.connect(request.endpoint,request.invite,request.remote,request.native,true,request.asr)
             VoipServiceStore.setVoice(request.owner){draft,provider->if(draft==null)c.stopSpeech() else c.speakApproved(draft,provider)}
             observer=scope.launch(start=CoroutineStart.LAZY) {
                 c.state.collect{state->

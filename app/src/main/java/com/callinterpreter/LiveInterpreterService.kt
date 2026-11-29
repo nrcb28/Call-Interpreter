@@ -99,7 +99,7 @@ class LiveInterpreterService:Service() {
         val models=VoskModels(this)
         check(RuntimePolicy.choose(this,source,engine)==engine)
         val translator=LocalTranslation()
-        check(translator.ready(target) && (engine==AsrChoice.WHISPER || translator.ready(source)))
+        // Even with no MT model, retain local transcript and exact bundled phrase matches.
         val model=if(engine==AsrChoice.VOSK)VoskModel(models.location(source).absolutePath)else null
         try {
             val recognizer=model?.recognizer(16000f)
@@ -176,7 +176,7 @@ class LiveInterpreterService:Service() {
                         }
                         launch(Dispatchers.IO) {
                             for(turn in finals){
-                                val translation=try {withTimeoutOrNull(4000){translator.translate(turn.original,turn.language?:source,target)}}
+                                val translation=try {withTimeoutOrNull(4000){OfflinePhrases.exact(turn.original,turn.language?:source,target)?:translator.translate(turn.original,turn.language?:source,target)}}
                                     catch(e:CancellationException){throw e}
                                     catch(e:Exception){null}
                                 LiveStore.update(id){s->s.copy(turns=s.turns.map{if(it.id==turn.id)it.copy(translation=translation ?: "Traducción no disponible; conserva el original.") else it},dropped=dropped.get())}

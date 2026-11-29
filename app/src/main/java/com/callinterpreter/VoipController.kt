@@ -43,7 +43,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
     private val audio=context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     @Volatile private var current:Session?=null
 
-    private class Session(val codec:SecureMedia,val remoteLang:String,val nativeLang:String) {
+    private class Session(val codec:SecureMedia,val remoteLang:String,val nativeLang:String,val asr:AsrChoice) {
         val id=UUID.randomUUID().toString()
         val droppedTx=AtomicLong();val droppedRx=AtomicLong()
         val muted=AtomicBoolean(false);val asrEnabled=AtomicBoolean(false)
@@ -74,7 +74,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         return base.trim().trimEnd('/')+"/v1/rooms/"+room
     }
 
-    fun connect(base:String,code:String,remote:String,native:String,consented:Boolean) {
+    fun connect(base:String,code:String,remote:String,native:String,consented:Boolean,asr:AsrChoice=AsrChoice.AUTO) {
         if(current!=null)return
         if(!consented || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED ||
             audio.mode!=AudioManager.MODE_NORMAL || LiveStore.state.value.session!=null){
@@ -84,7 +84,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
             RoomInvite.parse(code.trim()).use { invite ->
                 val request=Request.Builder().url(endpoint(base,invite.roomId))
                     .header("Authorization",invite.authorization).build()
-                val s=Session(invite.codec(),remote,native)
+                val s=Session(invite.codec(),remote,native,asr)
                 current=s;mutable.value=VoipState(session=s.id,status="Conectando al relay WSS…",remoteLang=remote,nativeLang=native)
                 s.joinWatchdog=scope.launch{delay(125_000);if(current===s&&!state.value.connected)end("Tiempo de espera agotado; genera una nueva invitación.")}
                 s.ws=client.newWebSocket(request,object:WebSocketListener(){
@@ -131,7 +131,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                     onTelecomReady()
                     check(bridge.activate(s.id,
                         {if(current===s)end("Telecom finalizó la llamada.")},
-                        {muted->s.telecomMute.set(muted);if(muted)stopSpeech()},
+                        {muted->s.telecomMute.set(muted);if(muted){stopSpeech();clearPartial(s,true)}},
                         {route->update(s){it.copy(telecomRoute=route)}}))
                 }else{
                     val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -282,7 +282,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val gate=if(tx)s.txPartialGate else s.rxPartialGate
         synchronized(gate){
             val next=gate.offer(text)?:return
-            update(s){if(tx)it.copy(localPartial=next.text,localPartialTranslation="")else it.copy(partial=next.text,partialTranslation="")}
+            update(s){if(tx)it.copy(localPartial=next.text,localPartialTranslation="")else it.copy(partial=next.text,partialTranslation="",replies=emptyList())}
             (if(tx)s.txPartials else s.rxPartials).trySend(next)
         }
     }
@@ -368,8 +368,9 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
 
     private suspend fun remoteInterpreter(s:Session) {
         val models=VoskModels(context);val translator=LocalTranslation()
-        if(!models.ready(s.remoteLang)){
-            if(RuntimePolicy.choose(context,s.remoteLang,AsrChoice.WHISPER)==AsrChoice.WHISPER){remoteWhisper(s);return}
+        val selected=RuntimePolicy.choose(context,s.remoteLang,s.asr)
+        if(selected==AsrChoice.WHISPER){remoteWhisper(s);return}
+        if(selected!=AsrChoice.VOSK){
             update(s){it.copy(interpreter="Prepara Vosk remoto o Whisper multilingüe; voz humana disponible.")};return
         }
         VoskModel(models.location(s.remoteLang).absolutePath).use { model ->
@@ -379,25 +380,30 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                 val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
                     update(s){st->st.copy(turns=st.turns.map{if(it.id==lost.id)it.copy(translationIssue="Omitida por sobrecarga.")else it})}
                 })
+                val replyRequests=Channel<LiveTurn>(Channel.CONFLATED)
                 try {
                     coroutineScope {
                         launch(Dispatchers.IO){partialWorker(s,false)}
                         launch(Dispatchers.IO){
-                            for(turn in finals){
+                            for(turn in replyRequests){
+                                if(RuntimePolicy.tier(context)!=QualityTier.FULL||state.value.turns.lastOrNull()?.id!=turn.id||state.value.partial.isNotBlank())continue
+                                val replies=mutableListOf<Reply>()
+                                for((intent,english) in ContextualReplies.english(listOfNotNull(turn.original,turn.translation).joinToString("\n"),Tone.NEUTRAL)){
+                                    if(state.value.turns.lastOrNull()?.id!=turn.id||state.value.partial.isNotBlank())break
+                                    val foreign=translateLocal(translator,english,"en",s.remoteLang,2000)?:continue
+                                    val native=translateLocal(translator,english,"en",s.nativeLang,2000)?:continue
+                                    replies.add(Reply(foreign,native,intent))
+                                }
+                                update(s){if(it.turns.lastOrNull()?.id==turn.id&&it.partial.isBlank())it.copy(replies=replies)else it}
+                            }
+                        }
+                        launch(Dispatchers.IO){
+                            try{for(turn in finals){
                                 val translated=translateLocal(translator,turn.original,s.remoteLang,s.nativeLang)
                                 update(s){st->st.copy(turns=st.turns.map{if(it.id==turn.id)it.copy(translation=translated,translationIssue=if(translated==null)"Traducción no disponible."else null,translationLatencyMs=turn.completedAtMs?.let{start->SystemClock.elapsedRealtime()-start}) else it})}
-                                if(state.value.turns.lastOrNull()?.id==turn.id){
-                                    val replies=mutableListOf<Reply>()
-                                    for((intent,english) in ContextualReplies.english(listOfNotNull(turn.original,translated).joinToString("\n"),Tone.NEUTRAL)){
-                                        try{
-                                            val foreign=translateLocal(translator,english,"en",s.remoteLang,2000)?:continue
-                                            val native=translateLocal(translator,english,"en",s.nativeLang,2000)?:continue
-                                            replies.add(Reply(foreign,native,intent))
-                                        }catch(e:CancellationException){throw e}catch(e:Exception){break}
-                                    }
-                                    update(s){if(it.turns.lastOrNull()?.id==turn.id)it.copy(replies=replies) else it}
-                                }
-                            }
+                                if(state.value.turns.lastOrNull()?.id==turn.id && state.value.partial.isBlank())
+                                    replyRequests.trySend(turn.copy(translation=translated))
+                            }}finally{replyRequests.close()}
                         }
                         launch(Dispatchers.Default){
                             var turnId=0L;var lastPartial=0L;val continuity=StreamContinuity()
@@ -426,7 +432,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                             } finally {finals.close();s.rxPartials.close()}
                         }
                     }
-                } finally {finals.cancel();s.rxPartials.cancel();clearPartial(s,false)}
+                } finally {finals.cancel();replyRequests.cancel();s.rxPartials.cancel();clearPartial(s,false)}
             }
         }
     }
@@ -485,6 +491,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val st=state.value
         if(!st.connected||st.muted||s.telecomMute.get()||st.session!=draft.session||draft.language!=s.remoteLang||
             st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
+        clearPartial(s,true)
         if(provider==VoiceProvider.Pocket && (draft.language!="en" || !PocketVoiceEngine.included))return
         if(provider is PrivateVoiceConfig && draft.language !in SpokenReply.privateLanguages)return
         val disclosed=SpokenReply.disclosedText(draft)?:return
