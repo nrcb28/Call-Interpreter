@@ -1,0 +1,187 @@
+package com.callinterpreter
+
+import android.content.*
+import android.net.Uri
+import android.os.Bundle
+import android.os.PersistableBundle
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.callinterpreter.core.*
+import java.util.Locale
+
+class MainActivity:ComponentActivity() {
+    private val vm:InterpreterViewModel by viewModels()
+    private var tts:TextToSpeech?=null
+    private var ttsReady=false
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
+        if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview) } }
+    }
+    private fun overlay() {
+        if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
+        else startService(Intent(this,ManualOverlayService::class.java))
+    }
+    private fun copy(text:String) {
+        val clip=ClipData.newPlainText("Call Interpreter",text)
+        clip.description.extras=PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE",true) }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+    }
+    private fun preview(text:String,tag:String):Boolean {
+        val engine=tts ?: return false
+        if(!ttsReady) return false
+        val locale=Locale.forLanguageTag(tag)
+        val voice=engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language==locale.language } ?: return false
+        if(engine.setVoice(voice)!=TextToSpeech.SUCCESS) return false
+        return engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,"preview")==TextToSpeech.SUCCESS
+    }
+    private fun stopPreview() { tts?.stop() }
+    override fun onStop() { stopPreview(); super.onStop() }
+    override fun onDestroy() { tts?.shutdown(); tts=null; super.onDestroy() }
+}
+
+@Composable
+private fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    Column {
+        Text(label,style=MaterialTheme.typography.labelLarge)
+        Box {
+            OutlinedButton(onClick={ expanded=true },modifier=Modifier.fillMaxWidth()) {
+                Text(Languages.all.first { it.tag==value }.name+" · "+value)
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false; query="" }) {
+                OutlinedTextField(query,{ query=it },label={ Text("Buscar idioma") },singleLine=true,modifier=Modifier.padding(8.dp))
+                Languages.all.filter { it.name.contains(query,true)||it.tag.contains(query,true) }.forEach { lang ->
+                    DropdownMenuItem(text={ Text(lang.name+" · "+lang.tag) },onClick={ onSelect(lang.tag); expanded=false; query="" })
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
+    preview:(String,String)->Boolean,stopPreview:()->Unit) {
+    val s=vm.state
+    var consent by remember { mutableStateOf(false) }
+    var wifiOnly by remember { mutableStateOf(true) }
+    var packageTag by remember { mutableStateOf("es") }
+    var secondary by remember { mutableStateOf("fr") }
+    var showModels by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var previewText by remember { mutableStateOf<Pair<String,String>?>(null) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
+        Text("ALPHA · Procesamiento local · Sin historial persistente",style=MaterialTheme.typography.labelMedium)
+        Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Modalidad",style=MaterialTheme.typography.titleMedium)
+            Mode.entries.forEach { mode ->
+                Row { RadioButton(selected=s.mode==mode,onClick={ vm.setMode(mode); consent=false }); Text(when(mode) {
+                    Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
+                    Mode.FACE_TO_FACE -> "Presencial · texto manual"
+                    Mode.VOIP -> "VoIP · integración pendiente"
+                },modifier=Modifier.padding(top=12.dp)) }
+            }
+            Text(when(s.mode) {
+                Mode.PHONE_COMPANION -> "Audio remoto no disponible. No se accede a las llamadas del sistema."
+                Mode.FACE_TO_FACE -> "Solo texto. Reconocimiento continuo pendiente."
+                Mode.VOIP -> "No hay transporte VoIP conectado. No se puede iniciar esta modalidad."
+            })
+            if(s.mode==Mode.PHONE_COMPANION) OutlinedButton(onClick=openOverlay) { Text("Abrir panel flotante manual") }
+        } }
+        LanguagePicker("Idioma del interlocutor",s.source,vm::setSource)
+        LanguagePicker("Mi idioma",s.native,vm::setNative)
+        LanguagePicker("Destino adicional (máximo dos)",secondary,{secondary=it})
+        OutlinedButton(onClick={ vm.toggleExtra(secondary) }) { Text(if(secondary in s.extra) "Quitar destino" else "Añadir destino") }
+        Text("Destinos: "+(listOf(s.native)+s.extra).joinToString(", "))
+        Text("Tono de las respuestas")
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Tone.entries.forEach { tone -> FilterChip(selected=s.tone==tone,onClick={vm.setTone(tone)},label={Text(when(tone){Tone.NEUTRAL->"Neutral";Tone.FORMAL->"Formal";Tone.CASUAL->"Informal"})}) }
+        }
+        OutlinedButton(onClick={showModels=!showModels}) { Text(if(showModels) "Cerrar centro de idiomas" else "Centro de idiomas y modelos") }
+        if(showModels) {
+            Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Paquetes de traducción",style=MaterialTheme.typography.titleMedium)
+                Text("El soporte de voz y ASR es independiente. Las descargas usan Internet; traducción sin backend de contenido.")
+                Row { Checkbox(wifiOnly,{wifiOnly=it}); Text("Descargar solo por Wi-Fi",modifier=Modifier.padding(top=12.dp)) }
+                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!s.active&&!s.busy){Text("Preparar idiomas seleccionados")}
+                LanguagePicker("Paquete individual",packageTag,{packageTag=it})
+                Text(if(packageTag=="en") "Inglés: base del motor" else when(s.models[packageTag]){true->"Instalado";false->"No instalado";null->"Estado sin comprobar"})
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!s.active&&!s.busy){Text("Descargar")}
+                    OutlinedButton(onClick={vm.delete(packageTag)},enabled=!s.active&&!s.busy&&packageTag!="en"){Text("Eliminar")}
+                }
+                OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text("Comprobar paquetes")}
+            } }
+        }
+        if(!s.active) {
+            Row { Checkbox(consent,{consent=it}); Text("He informado a los participantes y tengo autorización para procesar este texto.",modifier=Modifier.padding(top=8.dp)) }
+            Button(onClick={vm.start(consent)},enabled=consent&&s.mode!=Mode.VOIP&&!s.busy,modifier=Modifier.fillMaxWidth()){Text("Iniciar sesión manual")}
+        } else {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick={if(s.paused) vm.resume() else vm.pause()}){Text(if(s.paused)"Continuar" else "Pausar")}
+                Button(onClick={stopPreview();vm.end();consent=false;previewText=null}){Text("Detener y borrar")}
+            }
+        }
+        OutlinedTextField(value=s.input,onValueChange=vm::input,label={Text("Texto original (escribe o pega)")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text("Identificar idioma del texto")}
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text("Interlocutor")}
+            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text("Mi respuesta")}
+        }
+        if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text("Cancelar operación")} }
+        Text(s.message,style=MaterialTheme.typography.bodyMedium)
+        s.history.asReversed().forEach { turn ->
+            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text((if(turn.speaker==Speaker.LOCAL)"Tú" else "Interlocutor")+" · "+turn.source,style=MaterialTheme.typography.labelLarge)
+                Text(turn.original)
+                turn.translations.forEach { (tag,text) ->
+                    HorizontalDivider()
+                    Text(tag,style=MaterialTheme.typography.labelMedium)
+                    Text(text,style=MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick={copy(text)}) {Text("Copiar")}
+                }
+                if(turn.risks.isNotEmpty()) Text("Revisar: "+turn.risks.joinToString(", "),color=MaterialTheme.colorScheme.error)
+            } }
+        }
+        if(s.replies.isNotEmpty()) {
+            Text("Sugerencias bilingües · revisar antes de usar",style=MaterialTheme.typography.titleLarge)
+            s.replies.forEach { reply ->
+                Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(reply.foreign,style=MaterialTheme.typography.titleMedium)
+                    Text(reply.native)
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick={copy(reply.foreign)}){Text("Copiar")}
+                        OutlinedButton(onClick={vm.editReply(reply)}){Text("Editar")}
+                    }
+                    if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick={previewText=reply.foreign to s.source}){Text("Previsualizar voz genérica")}
+                } }
+            }
+        }
+        if(notice.isNotEmpty()) Text(notice)
+        if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick=stopPreview){Text("Detener reproducción")}
+        Text("Diagnóstico",style=MaterialTheme.typography.titleLarge)
+        Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
+        Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))
+        Text("Sesiones: solo RAM; no se guardan transcripciones ni perfiles de voz.")
+    }
+    previewText?.let { (text,tag) ->
+        AlertDialog(onDismissRequest={previewText=null},title={Text("Escuchar voz genérica")},
+            text={Text("Solo para una prueba presencial fuera de llamadas telefónicas. No es tu voz personalizada.")},
+            confirmButton={TextButton(onClick={notice=if(preview(text,tag))"Reproducción local solicitada." else "Voz sin conexión no disponible.";previewText=null}){Text("Escuchar")}},
+            dismissButton={TextButton(onClick={previewText=null}){Text("Cancelar")}})
+    }
+}

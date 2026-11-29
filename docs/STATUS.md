@@ -1,15 +1,26 @@
 # Matriz de implementación v6.0
-| Área | Estado inicial |
+| Área | Estado |
 |---|---|
-| Modo Google Teléfono | Manual; no audio remoto |
+| Google Teléfono | Panel manual opcional; no audio remoto |
 | Texto local y catálogo | Motor ML Kit, 30 etiquetas; pendiente prueba física |
-| Multidestino y plantillas | Integración UI en desarrollo |
+| Multidestino y plantillas | Integrados en Compose; pendiente validación por idioma |
+| Detección de idioma | Identificación textual; confirmación manual |
+| TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
 | VoIP / SIP / PSTN | No implementado: falta proveedor y adaptador de media |
 | ASR streaming / VAD | No implementado: falta runtime y modelos licenciados |
-| Segundo plano | Overlay manual de mejor esfuerzo; no captura continua |
+| Segundo plano | Overlay manual de mejor esfuerzo; no captura continua ni FGS ficticio |
 | Voice Twin | Política de aprobación y contratos; sin clonación ni envío |
 | IA local generativa | No implementada; plantillas deterministas |
-| Calidad | Pruebas JVM propuestas; no métricas medidas |
+| Calidad | Pruebas JVM propuestas; no métricas de rendimiento medidas |
 | Publicación | No lista; revisar licencias, Play y RGPD |
 
 No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF de la especificación son metas, no resultados.
+
+## Siguiente puerta de entrega
+- Compilar, lint y probar en Android 10–35; auditar el manifiesto combinado.
+- Verificar los 30 idiomas, descarga/borrado y traducción en modo avión.
+- Probar revocación del overlay, rotación, pantalla bloqueada, texto compartido, cancelación y ausencia de texto en logs.
+- Validar calidad humana, traducciones de cifras/negaciones, RTL y accesibilidad.
+- Integrar ASR local mediante un modelo con licencia verificada. Integrar VoIP propio con proveedor autorizado antes de usar PCM remoto.
+- Incorporar un servicio visible para sesiones de audio autorizadas y probar rutas Bluetooth y fallo de proceso.
+- Elegir motor Voice Twin, confirmar licencias, alta de voz propia cifrada, revisión y aviso al interlocutor, interrupción y revocación.

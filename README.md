@@ -4,18 +4,27 @@ Android 10+ · Kotlin / Compose · alpha 0.1.0
 
 Implementación incremental de la especificación v6.0 (29/11/2026). **No es una versión final ni un marcador telefónico.** Google Teléfono conserva la llamada; Android no concede su audio remoto a esta app.
 
-## Funciones de esta entrega
-- Traducción de texto mediante ML Kit en el dispositivo, catálogo de 30 idiomas, paquetes bajo demanda.
-- Respuestas bilingües por plantillas, traducción desde el original, avisos de discrepancia de cifras.
-- Arquitectura de capacidades y autorizaciones de voz, invalidación de revisiones, pruebas unitarias.
-- La interfaz y adaptadores se incorporan en el mismo desarrollo; véase docs/STATUS.md.
+## Funciones implementadas en código
+- Interfaz Compose, sesión manual, texto compartido voluntariamente, original y traducciones.
+- Traducción ML Kit en el dispositivo, catálogo de 30 idiomas, paquetes bajo demanda; hasta tres destinos desde el original.
+- Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por tono, copia y edición.
+- Panel flotante manual opcional, con permiso de Android y cierre al bloquear pantalla; continuidad de mejor esfuerzo.
+- TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
+- Reglas de capacidad, revisiones, alertas numéricas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
 
 ## Compilación
-Android Studio con JDK 17, Android SDK 35 y Gradle 8.9. Ejecutar:
+Android Studio con JDK 17, Android SDK 35 y Gradle 8.9 instalado. Ejecutar:
 ```sh
 gradle :core:test :app:lintDebug :app:assembleDebug
 ```
-No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas como base de desarrollo, no como certificación de Play.
+No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas como base de desarrollo, no como certificación de Play. Consulta docs/STATUS.md.
+
+## Uso
+1. Elige idioma del interlocutor, idioma personal y destinos opcionales.
+2. En Centro de idiomas, prepara los paquetes explícitamente antes de iniciar la sesión.
+3. Autoriza la sesión manual, introduce texto y selecciona quién habla.
+4. Revisa traducción, cifras y sugerencias. Detener y borrar elimina el estado de sesión visible.
+5. El overlay requiere autorización independiente; si Android lo bloquea, utiliza la aplicación.
 
 ## Privacidad
-Sin backend de contenido, sin historial persistente, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable.
+Sin backend de contenido, sin historial persistente, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable. La copia al portapapeles es voluntaria y se marca sensible; no equivale a borrar el portapapeles al terminar.
