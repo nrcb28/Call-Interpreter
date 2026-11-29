@@ -39,7 +39,6 @@ android {
             cmake { path = file("src/whisper/cpp/CMakeLists.txt"); version = "3.22.1" }
         }
         defaultConfig {
-            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
         }
     }
@@ -50,6 +49,8 @@ android {
     defaultConfig {
         applicationId = "com.callinterpreter"
         minSdk = 29
+        // The verified native runtimes support 16 KiB on these 64-bit ABIs.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         targetSdk = 35
         versionCode = 8
         versionName = if(!enableMlKit) "0.6.2-alpha-recovery" else if(strictOffline) "0.6.2-alpha-offline" else if(enableVosk) "0.6.2-alpha" else "0.6.2-alpha-lite"
