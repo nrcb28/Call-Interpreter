@@ -1,13 +1,14 @@
 # Call Interpreter
 
-Android 10+ · Kotlin / Compose · alpha 0.1.0
+Android 10+ · Kotlin / Compose · alpha 0.2.0
 
 Implementación incremental de la especificación v6.0 (29/11/2026). **No es una versión final ni un marcador telefónico.** Google Teléfono conserva la llamada; Android no concede su audio remoto a esta app.
 
 ## Funciones implementadas en código
 - Interfaz Compose, sesión manual, texto compartido voluntariamente, original y traducciones.
 - Traducción ML Kit en el dispositivo, catálogo de 30 idiomas, paquetes bajo demanda; hasta tres destinos desde el original.
-- Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por tono, copia y edición.
+- Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por intención y tono, copia y edición.
+- Glosario temporal por par, extractos revisables, diagnóstico P50/P95 sin contenido y reducción de destinos bajo presión térmica, RAM o ahorro de batería.
 - Panel flotante manual opcional, con permiso de Android y cierre al bloquear pantalla; continuidad de mejor esfuerzo.
 - Laboratorio VoIP app a app en primer plano: relay WSS propio, invitación aleatoria, PCM cifrado AES-GCM, reproducción RX, ASR remoto y traducción cuando los modelos están instalados. Requiere desplegar el relay; no PSTN/SIP/Core-Telecom.
 - Laboratorio presencial continuo Vosk (inglés y español), importación local verificada de ZIP, traducción de finales y servicio visible con notificación de detención. Experimental: requiere modelos y pruebas físicas.

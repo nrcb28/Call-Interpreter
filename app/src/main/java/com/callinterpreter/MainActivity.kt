@@ -115,6 +115,9 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     var showModels by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var previewText by remember { mutableStateOf<Pair<String,String>?>(null) }
+    var showGlossary by remember { mutableStateOf(false) }
+    var term by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
         Text("ALPHA · Procesamiento local · Sin historial persistente",style=MaterialTheme.typography.labelMedium)
@@ -187,6 +190,18 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         }
         if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text("Cancelar operación")} }
         Text(s.message,style=MaterialTheme.typography.bodyMedium)
+        if(s.degraded)Text("Ahorro de recursos: destinos secundarios limitados.",color=MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick={showGlossary=!showGlossary}){Text("Glosario temporal ("+s.glossary.size+")")}
+        if(showGlossary) {
+            Text("Coincidencia exacta "+s.source+" → "+s.native+". No se almacena al cerrar la sesión.")
+            OutlinedTextField(term,{term=it.take(80)},label={Text("Término original")})
+            OutlinedTextField(replacement,{replacement=it.take(120)},label={Text("Traducción preferida")})
+            Button(onClick={vm.addGlossary(term,replacement);term="";replacement=""},enabled=term.isNotBlank()&&replacement.isNotBlank()&&!s.busy){Text("Añadir término")}
+            s.glossary.forEach{entry->Row{
+                Text(entry.from+" → "+entry.to+": "+entry.term+" / "+entry.replacement,modifier=Modifier.weight(1f))
+                TextButton(onClick={vm.removeGlossary(entry)}){Text("Quitar")}
+            }}
+        }
         s.history.asReversed().forEach { turn ->
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text((if(turn.speaker==Speaker.LOCAL)"Tú" else "Interlocutor")+" · "+turn.source,style=MaterialTheme.typography.labelLarge)
@@ -216,9 +231,22 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         }
         if(notice.isNotEmpty()) Text(notice)
         if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick=stopPreview){Text("Detener reproducción")}
+        if(s.active && s.history.isNotEmpty()){
+            OutlinedButton(onClick=vm::notes){Text("Extraer notas de la sesión")}
+            if(s.notes.isNotEmpty()){
+                Text("Extractos para revisión (no son acuerdos inferidos)",style=MaterialTheme.typography.titleMedium)
+                s.notes.forEach{note->Text((if(note.isQuestion)"Pregunta · " else "Extracto · ")+note.language+": "+note.text)}
+                Row{
+                    TextButton(onClick={copy(s.notes.joinToString("\\n"){it.language+": "+it.text})}){Text("Copiar extractos")}
+                    TextButton(onClick=vm::clearNotes){Text("Ocultar")}
+                }
+            }
+        }
         Text("Diagnóstico",style=MaterialTheme.typography.titleLarge)
         Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
         Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))
+        Text("P50/P95 (ms): "+(Latencies.percentile(s.latencies,.5)?.toString()?:"—")+" / "+(Latencies.percentile(s.latencies,.95)?.toString()?:"—"))
+        OutlinedButton(onClick={copy(vm.diagnostics())}){Text("Copiar diagnóstico sin contenido")}
         Text("Sesiones: solo RAM; no se guardan transcripciones ni perfiles de voz.")
     }
     previewText?.let { (text,tag) ->

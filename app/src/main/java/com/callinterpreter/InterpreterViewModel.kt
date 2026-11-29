@@ -2,6 +2,9 @@ package com.callinterpreter
 
 import android.app.Application
 import android.os.SystemClock
+import android.os.PowerManager
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,12 +17,39 @@ data class ScreenState(
     val input:String="",val history:List<Segment> = emptyList(),val replies:List<Reply> = emptyList(),
     val models:Map<String,Boolean> = emptyMap(),val busy:Boolean=false,
     val message:String="Selecciona idiomas y prepara los modelos.",val latencyMs:Long?=null,
-    val active:Boolean=false,val paused:Boolean=false
+    val active:Boolean=false,val paused:Boolean=false,
+    val glossary:List<GlossaryEntry> = emptyList(),val notes:List<ExtractiveNote> = emptyList(),
+    val latencies:List<Long> = emptyList(),val degraded:Boolean=false
 )
 class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     var state by mutableStateOf(ScreenState()); private set
     private val engine=LocalTranslation()
     private val gate=RevisionGate()
+    private val power=app.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val memory=app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    private fun currentTier():QualityTier {
+        val info=ActivityManager.MemoryInfo().also{memory.getMemoryInfo(it)}
+        return quality(RuntimeSignals(thermalSevere=power.currentThermalStatus>=PowerManager.THERMAL_STATUS_SEVERE,
+            lowMemory=info.lowMemory,batterySaver=power.isPowerSaveMode))
+    }
+    fun addGlossary(term:String,replacement:String) {
+        val entry=GlossaryEntry(state.source,state.native,term.trim(),replacement.trim())
+        if(!Glossary.valid(entry)){state=state.copy(message="Término inválido o idiomas iguales.");return}
+        invalidate()
+        state=state.copy(glossary=(state.glossary.filterNot{it.from==entry.from&&it.to==entry.to&&it.term==entry.term}+entry).takeLast(40),
+            message="Glosario temporal actualizado.")
+    }
+    fun removeGlossary(entry:GlossaryEntry){invalidate();state=state.copy(glossary=state.glossary-entry)}
+    fun notes(){if(state.active)state=state.copy(notes=SessionNotes.extract(state.history,state.native))}
+    fun clearNotes(){state=state.copy(notes=emptyList())}
+    fun diagnostics():String = org.json.JSONObject().apply {
+        put("schema",1);put("samples",state.latencies.size)
+        put("p50_ms",Latencies.percentile(state.latencies,.5)?:org.json.JSONObject.NULL)
+        put("p95_ms",Latencies.percentile(state.latencies,.95)?:org.json.JSONObject.NULL)
+        put("tier",currentTier().name);put("engine","MLKit")
+        put("android_api",android.os.Build.VERSION.SDK_INT)
+    }.toString(2)
+
     private var work:Job?=null
     private fun invalidate() { work?.cancel(); work=null; gate.invalidate(); state=state.copy(busy=false,replies=emptyList()) }
     fun setSource(tag:String) { invalidate(); state=state.copy(source=tag) }
@@ -39,7 +69,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     }
     fun pause() { invalidate(); state=state.copy(paused=true,message="Sesión en pausa.") }
     fun resume() { if(state.active) state=state.copy(paused=false,message="Sesión activa.") }
-    fun end() { invalidate(); gate.reset(); state=state.copy(active=false,paused=false,input="",history=emptyList(),latencyMs=null,message="Sesión detenida; texto eliminado de la interfaz.") }
+    fun end() { invalidate(); gate.reset(); state=state.copy(active=false,paused=false,input="",history=emptyList(),latencyMs=null,notes=emptyList(),glossary=emptyList(),latencies=emptyList(),degraded=false,message="Sesión detenida; texto eliminado de la interfaz.") }
     private fun launchTask(block:suspend ()->Unit) {
         invalidate()
         state=state.copy(busy=true)
@@ -90,12 +120,25 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             val key=gate.begin()
             val started=SystemClock.elapsedRealtime()
             val from=if(speaker==Speaker.LOCAL) snapshot.native else snapshot.source
-            val targets=if(speaker==Speaker.LOCAL) listOf(snapshot.source) else (listOf(snapshot.native)+snapshot.extra).distinct()
+            val tier=currentTier()
+            val maxTargets=when(tier){QualityTier.FULL->3;QualityTier.ECONOMY->2;else->1}
+            val requested=if(speaker==Speaker.LOCAL) listOf(snapshot.source) else (listOf(snapshot.native)+snapshot.extra).distinct()
+            val targets=requested.take(maxTargets)
+            val degraded=targets.size<requested.size
             val outputs=linkedMapOf<String,String>()
             val flags=mutableSetOf<String>()
             for(target in targets) {
                 try {
-                    val result=engine.translate(original,from,target)
+                    val protected=Glossary.protect(original,from,target,snapshot.glossary)
+                    val attempt=withTimeoutOrNull(6000){engine.translate(protected.text,from,target)}
+                    if(attempt==null){flags.add("TIMEOUT:"+target);continue}
+                    val restored=protected.restore(attempt)
+                    val result=if(restored!=null)restored else {
+                        flags.add("GLOSSARY_UNCERTAIN:"+target)
+                        withTimeoutOrNull(6000){engine.translate(original,from,target)}
+                            ?:run{flags.add("TIMEOUT:"+target);null}
+                    }
+                    if(result==null)continue
                     outputs[target]=result
                     flags+=LinguisticRisk.flags(original,result)
                 } catch(e:CancellationException) { throw e }
@@ -103,14 +146,15 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             }
             if(!gate.accepts(key)) return@launchTask
             val turn=Segment(key.turn,key.revision,speaker,original,from,outputs,flags)
-            state=state.copy(history=(state.history+turn).takeLast(12),input="",latencyMs=SystemClock.elapsedRealtime()-started,
+            val latency=SystemClock.elapsedRealtime()-started
+            state=state.copy(history=(state.history+turn).takeLast(12),input="",notes=emptyList(),latencyMs=latency,latencies=(state.latencies+latency).takeLast(200),degraded=degraded,
                 message=if(outputs.isEmpty()) "No hay traducción disponible; el original se conserva." else "Turno procesado localmente.")
             if(speaker==Speaker.REMOTE) {
                 val replies=mutableListOf<Reply>()
-                for((intent,english) in Templates.english(snapshot.tone)) {
+                for((intent,english) in ContextualReplies.english(outputs[snapshot.native]?:original,snapshot.tone)) {
                     try {
-                        val foreign=engine.translate(english,"en",snapshot.source)
-                        val native=engine.translate(english,"en",snapshot.native)
+                        val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.source)}?:continue
+                        val native=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.native)}?:continue
                         replies.add(Reply(foreign,native,intent))
                     } catch(e:CancellationException) { throw e } catch(e:Exception) { /* unavailable model */ }
                 }

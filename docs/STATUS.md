@@ -25,3 +25,10 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Integrar ASR local mediante un modelo con licencia verificada. Validar el prototipo app a app y migrar a WebRTC/SIP/Core-Telecom con proveedor autorizado para telefonía pública.
 - Incorporar un servicio visible para sesiones de audio autorizadas y probar rutas Bluetooth y fallo de proceso.
 - Elegir motor Voice Twin, confirmar licencias, alta de voz propia cifrada, revisión y aviso al interlocutor, interrupción y revocación.
+
+## Ampliación 0.2: calidad y contexto
+- Respuestas deterministas según intención (pregunta, horario, importes, credenciales, saludo); no es un LLM.
+- Glosario temporal con coincidencia exacta y restauración validada; si el motor altera marcadores se vuelve a traducir el original y se avisa.
+- Extractos de hasta 12 turnos bajo petición, sin inferir compromisos; exportación voluntaria mediante copia.
+- Percentiles locales de hasta 200 mediciones, informe JSON sin conversación; adaptación básica a estado térmico, RAM y ahorro de energía.
+- Pruebas JVM añadidas; todavía no se dispone de ejecución CI confirmada.
