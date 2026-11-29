@@ -1,31 +1,37 @@
-# Matriz de implementación v6.0
-| Área | Estado |
+# Estado de implementación — 0.3.0-alpha
+
+Estados: «código» significa implementación publicada, no aceptación funcional. «Laboratorio» significa integración experimental separada. No se ha compilado el APK completo en el entorno de trabajo ni se dispone de pruebas físicas confirmadas.
+
+| Área | Estado y límites |
 |---|---|
-| Google Teléfono | Panel manual opcional; no audio remoto |
-| Texto local y catálogo | Motor ML Kit, 30 etiquetas; pendiente prueba física |
-| Multidestino y plantillas | Integrados en Compose; pendiente validación por idioma |
-| Detección de idioma | Identificación textual; confirmación manual |
-| TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
-| VoIP / SIP / PSTN | Prototipo app a app con relay WSS y PCM cifrado, sin WebRTC/SIP/Core-Telecom/PSTN; no probado entre dos teléfonos |
-| Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
-| ASR streaming / VAD | Laboratorio presencial Vosk con 15 modelos candidatos con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
-| Segundo plano | Overlay manual de mejor esfuerzo y FGS microphone presencial explícito; notificación de detención, sin reinicio automático; pendiente prueba física |
-| Voice Twin | Política de aprobación Android y laboratorio PC OpenVoice V2 con perfil cifrado y preview; modelos externos no probados; sin inyección de voz ni alta Android |
-| IA local generativa | Adaptador Gemini Nano opcional de compilación (beta2), borradores ES/EN visibles y validación heurística; sin verificación de compilación/dispositivo. Edición básica: plantillas |
-| Calidad | Pruebas JVM propuestas; no métricas de rendimiento medidas |
-| Publicación | No lista; revisar licencias, Play y RGPD |
+| Google Teléfono | Panel manual opcional; sin acceso al audio celular remoto |
+| Traducción | ML Kit local, catálogo de 30 idiomas; validación física pendiente |
+| Idioma dinámico | Identificación textual estabilizada, corrección manual; no detección acústica continua |
+| ASR | Vosk, 15 modelos candidatos; pistas TX/RX independientes en relay propio; modelos y rendimiento pendientes |
+| Whisper | Laboratorio JNI opcional, archivo WAV autorizado de hasta 20 s; no streaming |
+| Voz genérica | TTS local ES/EN, confirmación y divulgación audible en TX propio; pruebas entre dispositivos pendientes |
+| Voice Twin local | PocketTTS inglés opcional, referencia propia cifrada, credencial y aprobación en TX; sin validar AAR, modelo ni dispositivo |
+| Voice Twin privado | OpenVoice/MeloTTS en PC propio, HTTPS opcional, ES/EN, sin subida de referencias desde Android; pendiente E2E |
+| VoIP | Relay WSS PCM propio, servicio visible, ASR bidireccional y síntesis aprobada; no PSTN |
+| Core-Telecom | Adaptador opcional para llamadas salientes propias; no retención ni llamadas entrantes |
+| WebRTC | Laboratorio audio humano nativo y señalización; sin adaptación ASR/TTS ni TURN |
+| SIP | Laboratorio web SIP.js y ejemplo Asterisk privado; sin PSTN, ASR ni TTS |
+| IA local | Gemini Nano opcional; edición base con plantillas, sin respuesta autónoma |
+| Historial | Instantánea textual voluntaria AES-GCM/Keystore; no guardado automático ni audio |
+| Internacionalización | 44 controles en ES/EN/FR/DE/IT/PT; traducción integral pendiente |
+| Calidad | 11 comprobaciones aisladas del núcleo SpeechFrames superadas; CI integral y dispositivos pendientes |
+| Publicación | Alpha no lista para producción; auditorías, licencias y Play pendientes |
 
-No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF de la especificación son metas, no resultados.
+No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF son metas, no resultados. No se incluyen pesos de modelos ni credenciales.
 
-## Siguiente puerta de entrega
-- Compilar, lint y probar en Android 10–35; auditar el manifiesto combinado.
-- Verificar los 30 idiomas, descarga/borrado y traducción en modo avión.
-- Probar revocación del overlay, rotación, pantalla bloqueada, texto compartido, cancelación y ausencia de texto en logs.
-- Validar calidad humana, traducciones de cifras/negaciones, RTL y accesibilidad.
-- Integrar ASR local mediante un modelo con licencia verificada. Validar el prototipo app a app y migrar a WebRTC/SIP/Core-Telecom con proveedor autorizado para telefonía pública.
-- Incorporar un servicio visible para sesiones de audio autorizadas y probar rutas Bluetooth y fallo de proceso.
-- Elegir motor Voice Twin, confirmar licencias, alta de voz propia cifrada, revisión y aviso al interlocutor, interrupción y revocación.
+## Puerta de entrega
+1. Compilar APK base y cada variante opcional (Gemini Nano, Whisper, Core-Telecom, WebRTC, PocketTTS), ejecutar pruebas, lint y auditar manifiesto combinado.
+2. Probar entre dispositivos, rutas Bluetooth, rotación, pantalla bloqueada, desconexión, autenticación, revocación y ausencia de texto/voz en logs.
+3. Medir latencia, memoria, temperatura, calidad lingüística y voz, compatibilidad de idiomas y dispositivos.
+4. Completar adaptadores de medios WebRTC/SIP para interpretación y despliegues autorizados, internacionalización y accesibilidad.
+5. Validar licencias, consentimiento, tratamiento local y documentación de publicación.
 
+## Registro histórico de ampliaciones
 ## Ampliación 0.2: calidad y contexto
 - Respuestas deterministas según intención (pregunta, horario, importes, credenciales, saludo); no es un LLM.
 - Glosario temporal con coincidencia exacta y restauración validada; si el motor altera marcadores se vuelve a traducir el original y se avisa.
@@ -46,7 +52,7 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 
 - VoIP propio: canal TX de ASR independiente del RX, subtítulos del usuario y traducción al idioma del interlocutor si ambos modelos están preparados; omisión inicial por presión de recursos, sin traducir la salida sintética al ASR TX. Pendiente pruebas de eco y rendimiento.
 
-- Voice Twin bridge: optional private HTTPS synthesis endpoint using the PC's explicitly enrolled own-voice profile, approved ES/EN messages, bearer token, no voice sample upload, return of bounded WAV to owned TX. No automatic reply and no on-device cloning model; untested end-to-end. Native Android enrollment/Keystore profile and inference remain pending.
+- Voice Twin bridge: optional private HTTPS synthesis endpoint using the PC's explicitly enrolled own-voice profile, approved ES/EN messages, bearer token, no voice sample upload, return of bounded WAV to owned TX. No automatic reply and no on-device cloning model; untested end-to-end. Native Android implementation added later; see PocketTTS entry below.
 
 - Whisper: módulo JNI/CMake opcional con whisper.cpp v1.7.6, importación local de modelos multilingües verificados por hash, detección acústica y transcripción de WAV autorizado de hasta 20 s. No es ASR streaming ni se integra aún en las pistas en vivo; compilación NDK y modelos no verificados.
 
@@ -57,7 +63,7 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - SIP: laboratorio web SIP.js con registro, llamadas humanas y respuesta manual entre extensiones 1001/1002 de centralita privada; plantillas PJSIP/DTLS-SRTP y acceso voluntario desde Android. Sin cliente SIP nativo, sin acceso a PSTN ni traducción de medios SIP; pendiente despliegue y validación.
 
 - UI: recursos para 44 controles principales ES/EN/FR/DE/IT/PT según configuración del sistema. No es localización integral; textos avanzados permanecen en español. Revisión humana y accesibilidad pendientes.
-- Release 0.3.0-alpha: compilación básica y cuatro integraciones opcionales separadas; no se ha verificado el APK, Android SDK/NDK ni los modelos físicos.
+- Release 0.3.0-alpha: compilación básica y integraciones opcionales separadas; no se ha verificado el APK, Android SDK/NDK ni los modelos físicos.
 
 - Native own-voice enrollment and preview: optional PocketTTS English model via verified sherpa-onnx AAR; visible own-voice capture, encrypted PCM reference with device credential, bounded model ZIP, local synthesis. Experimental, no validated build/model/device.
 
