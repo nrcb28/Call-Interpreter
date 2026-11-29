@@ -104,7 +104,8 @@ class VoipSessionService:Service() {
                         manager.notify(NOTIFICATION_ID,notification(request.owner,state.connected,state.muted))
                     }
                 }
-            }.also{it.start()}
+            }
+            observer?.start()
         } catch(e:RuntimeException){finish("No se pudo iniciar el servicio de llamada visible.")}
         return START_NOT_STICKY
     }

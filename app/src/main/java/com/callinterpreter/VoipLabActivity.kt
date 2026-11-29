@@ -95,6 +95,7 @@ class VoipLabActivity:ComponentActivity() {
             var manualBusy by remember{mutableStateOf(false)}
             var manualWarning by remember{mutableStateOf("")}
             var manualJob by remember{mutableStateOf<Job?>(null)}
+            var manualRevision by remember{mutableLongStateOf(0L)}
             val uiScope=rememberCoroutineScope()
             fun openDraft(text:String){
                 spokenText=text.take(220);disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""
@@ -144,20 +145,21 @@ class VoipLabActivity:ComponentActivity() {
                     Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text("Redactar mi propio mensaje",style=MaterialTheme.typography.titleMedium)
                         Text("Escribe en "+s.nativeLang+"; se traduce localmente a "+s.remoteLang+" antes de aprobar.")
-                        OutlinedTextField(manualText,{manualJob?.cancel();manualBusy=false;manualWarning="";manualText=it.take(220)},label={Text("Mi mensaje")},modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(manualText,{manualRevision++;manualJob?.cancel();manualBusy=false;manualWarning="";manualText=it.take(220)},label={Text("Mi mensaje")},modifier=Modifier.fillMaxWidth())
                         OutlinedButton(enabled=manualText.isNotBlank()&&!manualBusy&&!s.voiceBusy,onClick={
                             val initial=VoipServiceStore.state.value;val input=manualText.trim();val epoch=screenEpoch
+                            val revision=++manualRevision
                             manualBusy=true;manualWarning=""
                             manualJob=uiScope.launch{
                                 try{
                                     val output=withTimeoutOrNull(6000){LocalTranslation().translate(input,initial.nativeLang,initial.remoteLang)}
                                     val current=VoipServiceStore.state.value
-                                    if(epoch==screenEpoch&&initial.session==current.session&&initial.turns.lastOrNull()?.id==current.turns.lastOrNull()?.id&&current.connected&&!current.muted){
+                                    if(revision==manualRevision&&epoch==screenEpoch&&initial.session==current.session&&initial.turns.lastOrNull()?.id==current.turns.lastOrNull()?.id&&current.connected&&!current.muted){
                                         if(output.isNullOrBlank()||output.length>220)manualWarning="Traducción no disponible o demasiado larga. Acorta el texto o prepara los modelos."
                                         else{openDraft(output);manualWarning="Revisa especialmente nombres, cifras y negaciones."}
                                     }
-                                }catch(e:CancellationException){throw e}catch(e:Exception){manualWarning="No se pudo traducir localmente."}
-                                finally{manualBusy=false}
+                                }catch(e:CancellationException){throw e}catch(e:Exception){if(revision==manualRevision)manualWarning="No se pudo traducir localmente."}
+                                finally{if(revision==manualRevision)manualBusy=false}
                             }
                         }){Text("Traducir y revisar")}
                         if(manualBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -179,7 +181,7 @@ class VoipLabActivity:ComponentActivity() {
                 OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
-            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted,screenEpoch){manualJob?.cancel();manualBusy=false;manualText="";manualWarning="";draft=null;spokenText="";disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""}
+            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted,screenEpoch){manualRevision++;manualJob?.cancel();manualBusy=false;manualText="";manualWarning="";draft=null;spokenText="";disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""}
             draft?.let{pending->
                 AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""},
                     title={Text("Autorizar mensaje sintetizado")},

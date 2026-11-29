@@ -22,9 +22,9 @@ Estados: «código» significa implementación publicada, no aceptación funcion
 | Calidad | En 0.4: 18 comprobaciones aisladas de StreamContinuity/AudioLevel con Kotlin y 2 pruebas pytest del inspector ELF (fuentes con hashes cotejados); CI integral y dispositivos pendientes |
 | Publicación | Alpha no lista para producción; auditorías, licencias y Play pendientes |
 
-No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF son metas, no resultados. No se incluyen pesos de modelos ni credenciales.
-
 | Compatibilidad | Edición Lite sin Vosk/JNA, centro de diagnóstico, inspección 16 KiB y smoke tests API 29/35 configurados; APK no verificado |
+
+No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF son metas, no resultados. No se incluyen pesos de modelos ni credenciales.
 
 ## Puerta de entrega
 1. Compilar APK base y cada variante opcional (Gemini Nano, Whisper, Core-Telecom, WebRTC, PocketTTS), ejecutar pruebas, lint y auditar manifiesto combinado.
