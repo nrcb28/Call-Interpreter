@@ -77,6 +77,7 @@ class CallHelpActivity:ComponentActivity(){
                 Text("No cambiamos tu marcador predeterminado ni solicitamos permisos telefónicos. No hay un acceso público a las pistas de audio de una llamada SIM.")
                 if(!BuildConfig.STRICT_OFFLINE){
                     TextButton(onClick={official("https://support.google.com/accessibility/answer/9350862?hl=es")}){Text("Guía oficial de subtítulos de Google")}
+                    TextButton(onClick={official("https://support.google.com/android/answer/12623953?hl=es")}){Text("Ayuda oficial sobre ajustes restringidos")}
                     TextButton(onClick={official("https://support.google.com/pixelphone/answer/16477051?hl=es")}){Text("Guía oficial de traducción de llamadas Pixel")}
                 }
                 SectionHeading("Alternativa con dos dispositivos","Si tu móvil no dispone de traducción nativa, puedes probar una llamada en altavoz en un teléfono y usar el intérprete presencial de Call Interpreter en otro dispositivo, con conocimiento y consentimiento de todos los participantes. Es reconocimiento acústico ambiental, no acceso digital al audio de la llamada. La calidad depende del ruido, volumen y modelos; no sustituye la traducción nativa ni transmite respuestas automáticamente.")

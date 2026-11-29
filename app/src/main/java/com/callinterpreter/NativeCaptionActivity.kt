@@ -212,7 +212,7 @@ class NativeCaptionActivity:ComponentActivity(){
                         Text("Abre esta pantalla con la llamada en curso. Si el teléfono lo permite, usa pantalla dividida para mantener visibles ambas aplicaciones.")
                         Text(when(modelsReady){true->"Paquetes locales preparados";false->"Faltan modelos o no se pudieron comprobar.";null->"Comprobando modelos locales…"})
                         if(modelsReady==false)TextButton(onClick={modelCheckRevision++}){Text("Volver a comprobar modelos")}
-                        if(modelsReady==false)OutlinedButton(onClick={NativeCaptionSession.stop();startActivity(Intent(this@NativeCaptionActivity,SetupActivity::class.java))}){Text("Preparar idiomas")}
+                        if(modelsReady==false)OutlinedButton(onClick={NativeCaptionSession.stop();startActivity(SetupActivity.forCaptionLanguages(this@NativeCaptionActivity, source, target))}){Text("Preparar idiomas")}
                         Row{Checkbox(consent,{consent=it});Text("He informado a todos los participantes. Autorizo esta prueba local, visible y temporal.")}
                         Button(onClick={if(callActive() && !locked()) NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
                     }

@@ -32,6 +32,12 @@ internal class SetupStore(context:Context){
 }
 internal data class SetupPermissions(val mic:Boolean=false,val notifications:Boolean=false,val overlay:Boolean=false)
 class SetupActivity:ComponentActivity(){
+    companion object {
+        internal fun forCaptionLanguages(context: Context, source: String, target: String) =
+            Intent(context, SetupActivity::class.java)
+                .putExtra("captionSource", source)
+                .putExtra("captionTarget", target)
+    }
     private val vm:InterpreterViewModel by viewModels()
     private var permissions by mutableStateOf(SetupPermissions())
     private var notice by mutableStateOf("")
@@ -75,9 +81,16 @@ class SetupActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent{InterpreterTheme{
             val initial=remember{vm.preferences()}
-            var page by rememberSaveable{mutableIntStateOf(0)}
-            var source by rememberSaveable{mutableStateOf(initial.source)}
-            var native by rememberSaveable{mutableStateOf(initial.native)}
+            val captionSource = intent.getStringExtra("captionSource")?.takeIf { tag ->
+                Languages.all.any { it.tag == tag }
+            }
+            val captionTarget = intent.getStringExtra("captionTarget")?.takeIf { tag ->
+                Languages.all.any { it.tag == tag }
+            }
+            val fromCaptions = captionSource != null && captionTarget != null
+            var page by rememberSaveable{mutableIntStateOf(if (fromCaptions) 2 else 0)}
+            var source by rememberSaveable{mutableStateOf(captionSource ?: initial.source)}
+            var native by rememberSaveable{mutableStateOf(captionTarget ?: initial.native)}
             var tone by rememberSaveable{mutableStateOf(initial.tone)}
             var asr by rememberSaveable{mutableStateOf(initial.asr)}
             var large by rememberSaveable{mutableStateOf(initial.largeCaptions)}
@@ -134,7 +147,7 @@ class SetupActivity:ComponentActivity(){
                             Text(s.message,style=MaterialTheme.typography.bodySmall)
                             Text("Motor de reconocimiento preferido",style=MaterialTheme.typography.titleMedium)
                             AsrChoice.entries.forEach{choice->Row{RadioButton(asr==choice,{asr=choice},enabled=!s.busy);Text(choice.name,modifier=Modifier.padding(top=10.dp))}}
-                            Text("Para llamadas normales basta preparar los paquetes de texto. Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
+                            Text("Para llamadas normales basta preparar los paquetes de texto. El diagnóstico indica si Gemini Nano o PocketTTS están disponibles. Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
                         }
                         else->{
                             SectionHeading("Personalización","Tu experiencia y privacidad")
