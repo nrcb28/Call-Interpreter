@@ -30,6 +30,11 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     fun savePreferences(asr:AsrChoice,large:Boolean){preferences.save(UserPreferences(state.source,state.native,state.tone,asr,large));state=state.copy(message="Preferencias locales guardadas; no se guarda conversación.")}
     fun resetPreferences(){preferences.clear();if(!state.active){setSource("en");setNative("es");setTone(Tone.NEUTRAL)}}
     internal fun preferences()=preferences.load()
+    fun reloadPreferences(){
+        if(state.active||state.busy)return
+        val prefs=preferences.load()
+        setSource(prefs.source);setNative(prefs.native);setTone(prefs.tone)
+    }
     private val engine=LocalTranslation()
     private val gate=RevisionGate()
     private var remoteLanguage=LanguageStabilizer(state.source)

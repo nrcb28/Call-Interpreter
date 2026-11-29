@@ -38,6 +38,14 @@ class MainActivity:ComponentActivity() {
     private var overlayHelp by mutableStateOf(false)
     private var overlayNotice by mutableStateOf("")
     private var manualFallbackRequest by mutableIntStateOf(0)
+    private val setupLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        if(result.resultCode==RESULT_OK)vm.reloadPreferences()
+        overlayAllowed=Settings.canDrawOverlays(this)
+    }
+    private fun openSetup(){
+        if(vm.state.active||vm.state.busy||VoipServiceStore.isActive()||LiveStore.state.value.session!=null||LiveStore.state.value.importing)return
+        stopDictation();stopPreview();setupLauncher.launch(Intent(this,SetupActivity::class.java))
+    }
     private val dictation by lazy { LocalDictation(this) }
     private val audioPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val speaker=requestedSpeaker;requestedSpeaker=null
@@ -71,11 +79,12 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest)
+        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup)
             if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
                 {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
                 {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
         } }
+        if(savedInstanceState==null&&!SetupStore(this).completed())openSetup()
     }
     private fun overlay() {
         overlayAllowed=Settings.canDrawOverlays(this)
@@ -165,7 +174,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit) {
     val s=vm.state
     var page by rememberSaveable { mutableIntStateOf(if(s.input.isNotBlank())1 else 0) }
     LaunchedEffect(manualFallbackRequest){if(manualFallbackRequest>0)page=1}
@@ -400,6 +409,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         }
         }
         if(page==3){
+        OutlinedButton(onClick=openSetup,enabled=!s.active&&!s.busy,modifier=Modifier.fillMaxWidth()){Text("Configuración inicial y permisos")}
         FeatureTile("Compatibilidad","Comprueba los recursos y modelos disponibles",R.drawable.ic_ci_settings,openCompatibility)
         Card{Column(Modifier.padding(12.dp)){
             Text("Preferencias locales",style=MaterialTheme.typography.titleMedium)

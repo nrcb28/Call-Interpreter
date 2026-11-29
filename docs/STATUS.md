@@ -102,3 +102,6 @@ Rediseño de navegación, tema claro/oscuro compartido, acceso directo a modos d
 
 ## 0.6.4 — permiso de superposición
 La prueba física de 0.6.3 mostró el interruptor de superposición inhabilitado. Android 15+ puede restringir este ajuste tras instalación desde APK; otras políticas del dispositivo también pueden impedirlo. Se añade explicación, acceso explícito a Información de aplicación y al permiso, actualización del estado al volver y alternativa de traducción manual sin superposición. No se concede permiso automáticamente ni se accede al audio celular. La revisión en el dispositivo del usuario sigue pendiente.
+
+## 0.6.5 — onboarding
+Asistente inicial de cuatro pasos, permisos opcionales con comprobación al volver, selección de idiomas, preparación voluntaria de paquetes MT, motor ASR preferido y subtítulos/tono. Se persiste únicamente finalización del asistente y preferencias; no autorizaciones de sesión. Reabrir desde Ajustes. Se declara explícitamente el servicio presencial en el manifiesto offline para corregir el error ForegroundServiceType observado en CI. Validar build y prueba física.

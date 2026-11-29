@@ -30,6 +30,7 @@ class CompatibilitySmokeTest {
         assertEquals(35,context.applicationInfo.targetSdkVersion)
     }
     @Test fun startsAndRecreatesWithoutStartingCapture(){
+        SetupStore(ApplicationProvider.getApplicationContext<Context>()).complete()
         ActivityScenario.launch(MainActivity::class.java).use{scenario->
             scenario.onActivity{
                 assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
@@ -41,6 +42,17 @@ class CompatibilitySmokeTest {
                 assertFalse(VoipServiceStore.isActive())
                 assertNull(LiveStore.state.value.session)
             }
+        }
+    }
+    @Test fun setupDoesNotStartCapture(){
+        ActivityScenario.launch(SetupActivity::class.java).use{scenario->
+            scenario.onActivity{
+                assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+                assertFalse(VoipServiceStore.isActive())
+                assertNull(LiveStore.state.value.session)
+            }
+            scenario.recreate()
+            scenario.onActivity{assertFalse(VoipServiceStore.isActive());assertNull(LiveStore.state.value.session)}
         }
     }
     @Test fun languageCatalogHasUniqueTags(){
