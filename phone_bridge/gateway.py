@@ -25,7 +25,7 @@ class Receiver(asyncio.DatagramProtocol):
     def clear(self):
         self.buf[:]=b"\x00"*len(self.buf);self.buf.clear();self.last=None
     def datagram_received(self,data,addr):
-        if not self.feed.active() or addr!=("127.0.0.1",self.port):return
+        if not self.feed.viewing() or addr!=("127.0.0.1",self.port):return
         decoded=decode_packet(data)
         if decoded is None:return
         seq,ts,ssrc,pcm=decoded
@@ -79,8 +79,13 @@ async def run(args,password,engine,token):
                     while feed.active():
                         audio=await queue.get()
                         try:
-                            result=await asyncio.to_thread(engine.process,audio,args.target)
-                            if feed.active() and await unchanged():feed.publish(result)
+                            work=asyncio.create_task(asyncio.to_thread(engine.process,audio,args.target))
+                            try:result=await asyncio.shield(work)
+                            except asyncio.CancelledError:
+                                # Native inference cannot be stopped safely by cancelling its awaiter.
+                                await asyncio.gather(work,return_exceptions=True)
+                                raise
+                            if feed.viewing() and await unchanged():feed.publish(result)
                         except Exception:feed.dropped+=1
                         finally:audio[:]=b"\x00"*len(audio);queue.task_done()
                 tasks.extend([asyncio.create_task(watch()),asyncio.create_task(infer())])

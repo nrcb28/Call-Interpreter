@@ -32,12 +32,18 @@ class Feed:
         self.key=hashlib.sha256(token.encode("ascii")).digest()
         self.clock=clock;self.end=clock()+ttl;self.closed=False;self.seq=0
         self.lines=deque(maxlen=8);self.dropped=0
-    def active(self):return not self.closed and self.clock()<self.end
+        self.join_deadline=clock()+60;self.last_view=None
+    def active(self):
+        now=self.clock()
+        return not self.closed and now<self.end and (now<self.join_deadline if self.last_view is None else now-self.last_view<10)
+    def viewing(self):return self.active() and self.last_view is not None
+    def touch(self):
+        if self.active():self.last_view=self.clock()
     def authorized(self,header):
         if not header.startswith("Bearer ") or not TOKEN.fullmatch(header[7:]):return False
         return hmac.compare_digest(self.key,hashlib.sha256(header[7:].encode("ascii")).digest())
     def publish(self,result):
-        if not self.active():return
+        if not self.viewing():return
         text=result.get("text");translation=result.get("translation")
         if not isinstance(text,str) or not text.strip():return
         self.seq+=1
@@ -55,5 +61,6 @@ def app_for(feed):
         headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
         if not feed.authorized(request.headers.get("authorization","")):
             return JSONResponse({"error":"unauthorized"},401,headers=headers)
+        feed.touch()
         return JSONResponse(feed.snapshot(),headers=headers)
     return Starlette(routes=[Route("/v1/phone/captions",captions)])

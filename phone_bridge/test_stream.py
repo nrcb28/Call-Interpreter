@@ -20,8 +20,11 @@ def test_private_feed():
     path="/v1/phone/captions"
     assert client.get(path).status_code==401
     assert client.get(path,headers={"Authorization":"Bearer "+secrets.token_urlsafe(32)}).status_code==401
-    for _ in range(10):feed.publish({"text":"hello","translation":"hola","language":"en"})
     headers={"Authorization":"Bearer "+token}
+    feed.publish({"text":"not started"})
+    assert not feed.lines
+    assert client.get(path,headers=headers).json()["active"]
+    for _ in range(10):feed.publish({"text":"hello","translation":"hola","language":"en"})
     response=client.get(path,headers=headers)
     assert response.headers["cache-control"]=="no-store"
     assert len(response.json()["lines"])==8
@@ -30,3 +33,16 @@ def test_private_feed():
     assert client.get(path,headers=headers).json()=={"active":False,"lines":[],"dropped":0}
     feed.publish({"text":"no"})
     assert not feed.lines
+
+def test_viewer_lease():
+    clock=[0]
+    feed=Feed(secrets.token_urlsafe(32),1800,lambda:clock[0])
+    assert feed.active() and not feed.viewing()
+    feed.touch()
+    assert feed.viewing()
+    clock[0]=9
+    feed.touch()
+    clock[0]=19
+    assert not feed.active()
+    feed.touch()
+    assert not feed.viewing()
