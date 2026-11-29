@@ -70,6 +70,11 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     implementation(project(":core"))
+    constraints {
+        implementation("com.google.guava:guava:33.8.0-android") {
+            because("Resolve transitive Guava advisories GHSA-5mg8-w23w-74h3, GHSA-7g45-4rm6-3mm3 and GHSA-xxph-c9ww-hj94")
+        }
+    }
     if (enablePocket) implementation(files(sherpaAar))
     if (enableWebRtc) implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.core:core-ktx:1.15.0")
