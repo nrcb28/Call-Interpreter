@@ -45,3 +45,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Identificación dinámica textual opcional: dos hipótesis consistentes de ML Kit con umbral 0,8; corrección manual y etiqueta de duda. No equivale a detectar idioma acústico ni a diarizar una llamada.
 
 - VoIP propio: canal TX de ASR independiente del RX, subtítulos del usuario y traducción al idioma del interlocutor si ambos modelos están preparados; omisión inicial por presión de recursos, sin traducir la salida sintética al ASR TX. Pendiente pruebas de eco y rendimiento.
+
+- Voice Twin bridge: optional private HTTPS synthesis endpoint using the PC's explicitly enrolled own-voice profile, approved ES/EN messages, bearer token, no voice sample upload, return of bounded WAV to owned TX. No automatic reply and no on-device cloning model; untested end-to-end. Native Android enrollment/Keystore profile and inference remain pending.

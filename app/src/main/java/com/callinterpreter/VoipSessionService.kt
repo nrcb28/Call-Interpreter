@@ -73,7 +73,7 @@ class VoipSessionService:Service() {
             else startForeground(NOTIFICATION_ID,note)
             val c=VoipController(applicationContext);controller=c
             c.connect(request.endpoint,request.invite,request.remote,request.native,true)
-            VoipServiceStore.setVoice(request.owner){draft->if(draft==null)c.stopSpeech() else c.speakApproved(draft)}
+            VoipServiceStore.setVoice(request.owner){draft,provider->if(draft==null)c.stopSpeech() else c.speakApproved(draft,provider)}
             observer=scope.launch {
                 c.state.collect{state->
                     if(owner!=request.owner)return@collect

@@ -16,10 +16,10 @@ object VoipServiceStore {
     val state=mutable.asStateFlow()
     private var owner:String?=null
     private var pending:VoipStart?=null
-    private var voice:( (SpokenDraft?)->Unit )?=null
-    @Synchronized internal fun setVoice(id:String,handler:(SpokenDraft?)->Unit){if(owner==id)voice=handler}
-    @Synchronized fun speak(draft:SpokenDraft){if(mutable.value.session==draft.session)voice?.invoke(draft)}
-    @Synchronized fun stopSpeech(){voice?.invoke(null)}
+    private var voice:((SpokenDraft?,PrivateVoiceConfig?)->Unit)?=null
+    @Synchronized internal fun setVoice(id:String,handler:(SpokenDraft?,PrivateVoiceConfig?)->Unit){if(owner==id)voice=handler}
+    @Synchronized internal fun speak(draft:SpokenDraft,provider:PrivateVoiceConfig?=null){if(mutable.value.session==draft.session)voice?.invoke(draft,provider)}
+    @Synchronized fun stopSpeech(){voice?.invoke(null,null)}
     @Synchronized fun isActive()=owner!=null
     @Synchronized internal fun reserve(endpoint:String,invite:String,remote:String,native:String):String? {
         if(owner!=null || LiveStore.state.value.session!=null || LiveStore.state.value.importing)return null

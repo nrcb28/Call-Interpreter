@@ -66,6 +66,9 @@ class VoipLabActivity:ComponentActivity() {
             var draft by remember{mutableStateOf<SpokenDraft?>(null)}
             var spokenText by remember{mutableStateOf("")}
             var disclosed by remember{mutableStateOf(false)}
+            var privateVoice by remember{mutableStateOf(false)}
+            var voiceEndpoint by remember{mutableStateOf("")}
+            var voiceToken by remember{mutableStateOf("")}
             val active=s.session!=null
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Llamada propia · laboratorio",style=MaterialTheme.typography.headlineMedium)
@@ -109,8 +112,8 @@ class VoipLabActivity:ComponentActivity() {
                     s.replies.forEach{reply->Card{Column(Modifier.padding(12.dp)){
                         Text(reply.foreign);Text(reply.native);OutlinedButton(onClick={copy(reply.foreign)}){Text("Copiar respuesta")}
                         if(s.connected&&!s.muted&&!s.voiceBusy&&s.remoteLang in setOf("en","es"))OutlinedButton(onClick={
-                            spokenText=reply.foreign.take(220);disclosed=false;draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
-                        }){Text("Revisar envío con voz genérica")}
+                            spokenText=reply.foreign.take(220);disclosed=false;privateVoice=false;voiceEndpoint="";voiceToken="";draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
+                        }){Text("Revisar envío con voz sintetizada")}
                     }}}
                 }
                 if(s.voiceStatus.isNotBlank())Text(s.voiceStatus)
@@ -119,19 +122,25 @@ class VoipLabActivity:ComponentActivity() {
                 OutlinedButton(onClick={finish()}){Text("Volver")}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
-            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false}
+            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false;privateVoice=false;voiceEndpoint="";voiceToken=""}
             draft?.let{pending->
-                AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false},
+                AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""},
                     title={Text("Autorizar mensaje sintetizado")},
                     text={Column{
-                        Text("Voz genérica, no clonada. Se anunciará al interlocutor y sustituirá temporalmente el envío humano.")
+                        Text("La síntesis se anunciará al interlocutor y sustituirá temporalmente el envío humano.")
+                        Row{Checkbox(privateVoice,{privateVoice=it;disclosed=false});Text("Usar mi perfil vocal en servidor privado")}
+                        if(privateVoice){
+                            Text("Solo si controlas el servidor y has registrado tu propia voz. Se enviará el texto exacto y el idioma por HTTPS; no se envía la conversación completa ni muestras de voz. No hay fallback silencioso.")
+                            OutlinedTextField(voiceEndpoint,{voiceEndpoint=it},label={Text("https://servidor-privado")},singleLine=true)
+                            OutlinedTextField(voiceToken,{voiceToken=it.take(43)},label={Text("Token privado")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
+                        }else Text("Voz genérica instalada, sin servidor de síntesis.")
                         OutlinedTextField(spokenText,{spokenText=it.take(220)},label={Text("Texto exacto a transmitir")})
                         Text(SpokenReply.disclosedText(pending.copy(text=spokenText))?:"Texto no válido.")
                         Row{Checkbox(disclosed,{disclosed=it});Text("He informado al interlocutor y apruebo este texto.")}
                     }},
-                    confirmButton={TextButton(enabled=disclosed&&SpokenReply.disclosedText(pending.copy(text=spokenText))!=null,
-                        onClick={if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))VoipServiceStore.speak(pending.copy(text=spokenText));draft=null;spokenText="";disclosed=false}){Text("Transmitir")}},
-                    dismissButton={TextButton(onClick={draft=null;spokenText="";disclosed=false}){Text("Cancelar")}})
+                    confirmButton={TextButton(enabled=disclosed&&SpokenReply.disclosedText(pending.copy(text=spokenText))!=null&&(!privateVoice||(voiceEndpoint.startsWith("https://")&&voiceToken.length==43)),
+                        onClick={if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))VoipServiceStore.speak(pending.copy(text=spokenText),if(privateVoice)PrivateVoiceConfig(voiceEndpoint,voiceToken)else null);draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""}){Text("Transmitir")}},
+                    dismissButton={TextButton(onClick={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""}){Text("Cancelar")}})
             }
         }}
     }

@@ -358,18 +358,18 @@ class VoipController(private val context:Context):AutoCloseable {
         }
     }
 
-    fun speakApproved(draft:SpokenDraft){
+    internal fun speakApproved(draft:SpokenDraft,provider:PrivateVoiceConfig?=null){
         val s=current?:return
         val st=state.value
         if(!st.connected||st.muted||st.session!=draft.session||draft.language!=s.remoteLang||
             st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
         val disclosed=SpokenReply.disclosedText(draft)?:return
         val epoch=s.voiceEpoch.incrementAndGet()
-        update(s){it.copy(voiceBusy=true,voiceStatus="Preparando voz genérica local…")}
+        update(s){it.copy(voiceBusy=true,voiceStatus=if(provider==null)"Preparando voz genérica local…" else "Solicitando síntesis al servidor privado autorizado…")}
         s.voiceJob=scope.launch{
             val engine=OfflineSpeech(context);s.synth=engine
             try{
-                val pcm=engine.render(disclosed,draft.language)
+                val pcm=if(provider==null)engine.render(disclosed,draft.language) else PrivateVoiceClient().use{it.render(provider,disclosed,draft.language)}
                 try{
                     synchronized(s.voiceLock){
                         check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() &&
