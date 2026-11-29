@@ -105,3 +105,5 @@ La prueba física de 0.6.3 mostró el interruptor de superposición inhabilitado
 
 ## 0.6.5 — onboarding
 Asistente inicial de cuatro pasos, permisos opcionales con comprobación al volver, selección de idiomas, preparación voluntaria de paquetes MT, motor ASR preferido y subtítulos/tono. Se persiste únicamente finalización del asistente y preferencias; no autorizaciones de sesión. Reabrir desde Ajustes. Se declara explícitamente el servicio presencial en el manifiesto offline para corregir el error ForegroundServiceType observado en CI. Validar build y prueba física.
+
+- Alternativa PiP para traducción manual seleccionada: transferencia efímera en RAM, vista protegida, no superposición especial ni acceso al audio telefónico. Android puede impedir PiP; no edición de texto dentro de la ventana ni subtítulos celulares automáticos. Prueba física pendiente.

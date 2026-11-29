@@ -26,6 +26,7 @@ class CaptionActivity:ComponentActivity(){
     private var speaker by mutableStateOf("")
     private var mini by mutableStateOf(false)
     private var registered=false
+    private var pipNotice by mutableStateOf("")
     private val screenOff=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){clearAndFinish()}}
     private fun clearAndFinish(){original="";translated="";speaker="";finish()}
     override fun onCreate(savedInstanceState:Bundle?){
@@ -33,7 +34,11 @@ class CaptionActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val kind=intent.getStringExtra("kind")
         val id=intent.getStringExtra("session")
-        if(id==null||kind !in setOf("live","voip")){finish();return}
+        if(id==null||kind !in setOf("live","voip","manual")){finish();return}
+        if(kind=="manual"){
+            val value=ManualCaptionHandoff.take(id)?:run{finish();return}
+            original=value.original;translated=value.translation;speaker="Traducción manual · "+value.language
+        }
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         registered=true
@@ -45,14 +50,19 @@ class CaptionActivity:ComponentActivity(){
                     if(!mini&&original.isNotBlank())Text(original.takeLast(300),style=MaterialTheme.typography.bodyMedium)
                     Text(translated.ifBlank{"Esperando subtítulos…"}.takeLast(if(mini)180 else 600),fontSize=if(mini)16.sp else if(large)30.sp else 22.sp)
                     if(!mini){
-                        Text("Solo contenido de esta sesión propia. No se guarda ni se muestra al bloquear el teléfono.")
+                        Text(if(kind=="manual")"Vista de una traducción seleccionada. No capta audio ni texto de otras aplicaciones. No se guarda." else "Solo contenido de esta sesión propia. No se guarda ni se muestra al bloquear el teléfono.")
                         if(packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
-                            Button(onClick={runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}}){Text("Ventana flotante")}
+                            Button(onClick={
+                                val entered=runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}.getOrDefault(false)
+                                if(!entered)pipNotice="Android no permitió PiP. Revisa Imagen en imagen en Ajustes o utiliza pantalla dividida."
+                            }){Text("Ventana flotante (PiP)")}
+                        if(pipNotice.isNotBlank())Text(pipNotice,color=MaterialTheme.colorScheme.error)
                         OutlinedButton(onClick=::clearAndFinish){Text("Cerrar subtítulos")}
                     }
                 }
             }
         }}
+        if(kind=="manual")return
         lifecycleScope.launch{
             if(kind=="live")LiveStore.state.collect{s->
                 if(s.session!=id){clearAndFinish();return@collect}

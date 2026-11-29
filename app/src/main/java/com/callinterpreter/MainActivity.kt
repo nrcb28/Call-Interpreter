@@ -38,8 +38,9 @@ class MainActivity:ComponentActivity() {
     private var overlayHelp by mutableStateOf(false)
     private var overlayNotice by mutableStateOf("")
     private var manualFallbackRequest by mutableIntStateOf(0)
+    private var setupRevision by mutableIntStateOf(0)
     private val setupLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
-        if(result.resultCode==RESULT_OK)vm.reloadPreferences()
+        if(result.resultCode==RESULT_OK){vm.reloadPreferences();setupRevision++}
         overlayAllowed=Settings.canDrawOverlays(this)
     }
     private fun openSetup(){
@@ -79,7 +80,7 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup)
+        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption)
             if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
                 {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
                 {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
@@ -111,6 +112,15 @@ class MainActivity:ComponentActivity() {
             if(input.isNotBlank())vm.input(input)
         }
         manualFallbackRequest++
+    }
+    private fun manualCaption(original:String,translation:String,language:String){
+        if(!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){
+            android.widget.Toast.makeText(this,"Tu dispositivo no admite PiP; usa pantalla dividida.",android.widget.Toast.LENGTH_LONG).show();return
+        }
+        stopDictation();stopPreview()
+        val id=ManualCaptionHandoff.offer(original,translation,language)
+        try{startActivity(Intent(this,CaptionActivity::class.java).putExtra("kind","manual").putExtra("session",id))}
+        catch(e:RuntimeException){ManualCaptionHandoff.clear();android.widget.Toast.makeText(this,"No se pudo abrir la ventana de traducción.",android.widget.Toast.LENGTH_SHORT).show()}
     }
     private fun copy(text:String) {
         val clip=ClipData.newPlainText("Call Interpreter",text)
@@ -174,13 +184,13 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit,setupRevision:Int,openManualCaption:(String,String,String)->Unit) {
     val s=vm.state
     var page by rememberSaveable { mutableIntStateOf(if(s.input.isNotBlank())1 else 0) }
     LaunchedEffect(manualFallbackRequest){if(manualFallbackRequest>0)page=1}
     var consent by remember { mutableStateOf(false) }
-    var preferredAsr by remember{mutableStateOf(vm.preferences().asr)}
-    var largeCaptions by remember{mutableStateOf(vm.preferences().largeCaptions)}
+    var preferredAsr by remember(setupRevision){mutableStateOf(vm.preferences().asr)}
+    var largeCaptions by remember(setupRevision){mutableStateOf(vm.preferences().largeCaptions)}
     var wifiOnly by remember { mutableStateOf(true) }
     var packageTag by remember { mutableStateOf("es") }
     var secondary by remember { mutableStateOf("fr") }
@@ -334,6 +344,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     Text(tag,style=MaterialTheme.typography.labelMedium)
                     Text(text,style=MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick={copy(text)}) {Text(stringResource(R.string.ui_copy))}
+                    if(s.mode==Mode.PHONE_COMPANION)TextButton(onClick={openManualCaption(turn.original,text,tag)}){Text("Mostrar traducción en ventana PiP")}
                 }
                 val phraseTargets=turn.risks.filter{it.startsWith("PHRASEBOOK_EXACT:")}
                 if(phraseTargets.isNotEmpty())Text("Frase pretraducida local: "+phraseTargets.joinToString{it.substringAfter(":")})

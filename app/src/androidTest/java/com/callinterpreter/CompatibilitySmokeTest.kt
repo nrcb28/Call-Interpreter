@@ -55,6 +55,15 @@ class CompatibilitySmokeTest {
             scenario.onActivity{assertFalse(VoipServiceStore.isActive());assertNull(LiveStore.state.value.session)}
         }
     }
+    @Test fun manualCaptionConsumedOnlyOnce(){
+        val id=ManualCaptionHandoff.offer("Hello.","Hola.","es")
+        assertNull(ManualCaptionHandoff.take("wrong"))
+        assertEquals("Hola.",ManualCaptionHandoff.take(id)?.translation)
+        assertNull(ManualCaptionHandoff.take(id))
+        val second=ManualCaptionHandoff.offer("Bye.","Adiós.","es")
+        ManualCaptionHandoff.clear()
+        assertNull(ManualCaptionHandoff.take(second))
+    }
     @Test fun languageCatalogHasUniqueTags(){
         val tags=com.callinterpreter.core.Languages.all.map{it.tag}
         assertEquals(30,tags.size)
