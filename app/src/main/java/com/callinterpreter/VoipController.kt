@@ -31,11 +31,11 @@ data class VoipState(
     val droppedTx:Long=0,val droppedRx:Long=0,
     val remoteLang:String="en",val nativeLang:String="es",
     val voiceStatus:String="",val voiceBusy:Boolean=false,
-    val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localTurns:List<LiveTurn> = emptyList()
+    val telecomRoute:String="",val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localTurns:List<LiveTurn> = emptyList()
 )
 
 /** Experimental app-to-app transport, owned by a visible foreground service. Never operates on a cellular call. */
-class VoipController(private val context:Context):AutoCloseable {
+class VoipController(private val context:Context,private val onTelecomReady:()->Unit={}):AutoCloseable {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
         .readTimeout(0,TimeUnit.SECONDS).pingInterval(20,TimeUnit.SECONDS).build()
@@ -56,6 +56,8 @@ class VoipController(private val context:Context):AutoCloseable {
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
         var ws:WebSocket?=null;var mediaJob:Job?=null
         var focus:AudioFocusRequest?=null;var previousMode:Int?=null
+        val telecomMute=AtomicBoolean(false)
+        var telecom:TelecomBridge?=null
         val speech=SpeechBuffer();val voiceEpoch=AtomicLong();val voiceLock=Any()
         var voiceJob:Job?=null;var synth:OfflineSpeech?=null
     }
@@ -120,13 +122,22 @@ class VoipController(private val context:Context):AutoCloseable {
         s.mediaJob=scope.launch {
             try {
                 check(audio.mode==AudioManager.MODE_NORMAL && LiveStore.state.value.session==null)
-                val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(attrs).setOnAudioFocusChangeListener { change ->
-                        if(change<0)scope.launch{if(current===s)end("Audio interrumpido por el sistema.")}
-                    }.build()
-                check(audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                s.focus=focus;s.previousMode=audio.mode
-                audio.mode=AudioManager.MODE_IN_COMMUNICATION
+                if(TelecomBridge.included){
+                    val bridge=TelecomBridge(context);s.telecom=bridge
+                    onTelecomReady()
+                    check(bridge.activate(s.id,
+                        {if(current===s)end("Telecom finalizó la llamada.")},
+                        {muted->s.telecomMute.set(muted);if(muted)stopSpeech()},
+                        {route->update(s){it.copy(telecomRoute=route)}}))
+                }else{
+                    val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(attrs).setOnAudioFocusChangeListener { change ->
+                            if(change<0)scope.launch{if(current===s)end("Audio interrumpido por el sistema.")}
+                        }.build()
+                    check(audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                    s.focus=focus;s.previousMode=audio.mode
+                    audio.mode=AudioManager.MODE_IN_COMMUNICATION
+                }
                 update(s){it.copy(connected=true,status="Llamada propia activa · PCM cifrado")}
                 withContext(Dispatchers.IO){media(s,attrs)}
             } catch(e:CancellationException){throw e}
@@ -166,7 +177,7 @@ class VoipController(private val context:Context):AutoCloseable {
                             val now=SystemClock.elapsedRealtime()
                             if(now-lastCheck>500){
                                 check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED &&
-                                    audio.mode==AudioManager.MODE_IN_COMMUNICATION &&
+                                    (TelecomBridge.included || audio.mode==AudioManager.MODE_IN_COMMUNICATION) &&
                                     record.activeRecordingConfiguration?.isClientSilenced!=true)
                                 update(s){it.copy(droppedTx=s.droppedTx.get(),droppedRx=s.droppedRx.get())}
                                 lastCheck=now
@@ -179,10 +190,10 @@ class VoipController(private val context:Context):AutoCloseable {
                             }
                             if(!isActive)break
                             synchronized(s.voiceLock){
-                                if(s.txAsrEnabled.get() && !s.muted.get() && !s.speech.active()){
+                                if(s.txAsrEnabled.get() && !s.muted.get() && !s.telecomMute.get() && !s.speech.active()){
                                     val copy=samples.copyOf();if(s.txAsr.trySend(copy).isFailure)copy.fill(0)
                                 }
-                                val pcm=if(s.muted.get())ByteArray(640) else s.speech.next() ?: ByteArray(640).also{
+                                val pcm=if(s.muted.get()||s.telecomMute.get())ByteArray(640) else s.speech.next() ?: ByteArray(640).also{
                                     ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
                                 }
                                 samples.fill(0)
@@ -277,7 +288,7 @@ class VoipController(private val context:Context):AutoCloseable {
                             try{
                                 for(samples in s.txAsr){
                                     try{
-                                        if(s.muted.get()||s.speech.active()){recognizer.reset();continue}
+                                        if(s.muted.get()||s.telecomMute.get()||s.speech.active()){recognizer.reset();continue}
                                         if(recognizer.acceptWaveForm(samples,samples.size)){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)
                                             if(text.isNotBlank()){
@@ -361,7 +372,7 @@ class VoipController(private val context:Context):AutoCloseable {
     internal fun speakApproved(draft:SpokenDraft,provider:PrivateVoiceConfig?=null){
         val s=current?:return
         val st=state.value
-        if(!st.connected||st.muted||st.session!=draft.session||draft.language!=s.remoteLang||
+        if(!st.connected||st.muted||s.telecomMute.get()||st.session!=draft.session||draft.language!=s.remoteLang||
             st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
         val disclosed=SpokenReply.disclosedText(draft)?:return
         val epoch=s.voiceEpoch.incrementAndGet()
@@ -372,7 +383,7 @@ class VoipController(private val context:Context):AutoCloseable {
                 val pcm=if(provider==null)engine.render(disclosed,draft.language) else PrivateVoiceClient().use{it.render(provider,disclosed,draft.language)}
                 try{
                     synchronized(s.voiceLock){
-                        check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() &&
+                        check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() && !s.telecomMute.get() &&
                             state.value.turns.lastOrNull()?.id==draft.turn)
                         s.speech.replace(pcm)
                     }
@@ -408,6 +419,7 @@ class VoipController(private val context:Context):AutoCloseable {
         s.record.get()?.let{runCatching{it.stop()}}
         s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}
         synchronized(s.voiceLock){s.codec.close()}
+        s.telecom?.close();s.telecom=null
         s.focus?.let{runCatching{audio.abandonAudioFocusRequest(it)}}
         s.previousMode?.let{if(audio.mode==AudioManager.MODE_IN_COMMUNICATION)runCatching{audio.mode=it}}
     }

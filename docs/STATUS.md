@@ -49,3 +49,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Voice Twin bridge: optional private HTTPS synthesis endpoint using the PC's explicitly enrolled own-voice profile, approved ES/EN messages, bearer token, no voice sample upload, return of bounded WAV to owned TX. No automatic reply and no on-device cloning model; untested end-to-end. Native Android enrollment/Keystore profile and inference remain pending.
 
 - Whisper: módulo JNI/CMake opcional con whisper.cpp v1.7.6, importación local de modelos multilingües verificados por hash, detección acústica y transcripción de WAV autorizado de hasta 20 s. No es ASR streaming ni se integra aún en las pistas en vivo; compilación NDK y modelos no verificados.
+
+- Core-Telecom: compilación experimental opt-in (androidx.core:core-telecom 1.0.0), registro de llamadas propias salientes al estar listo el relay, CallStyle, ruta y silencio del sistema. Si Telecom interrumpe o falla, se finaliza la llamada; no retención ni llamadas entrantes. Sin pruebas de compilación o dispositivos; la edición básica conserva su ruta de audio.

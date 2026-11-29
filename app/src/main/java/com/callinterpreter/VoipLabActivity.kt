@@ -96,6 +96,8 @@ class VoipLabActivity:ComponentActivity() {
                 }
                 Text(s.status,style=MaterialTheme.typography.titleMedium)
                 Text(s.interpreter);if(notice.isNotEmpty())Text(notice)
+                Text(if(TelecomBridge.included)"Core-Telecom experimental" else "Gestión de audio propia (edición básica)")
+                if(s.telecomRoute.isNotBlank())Text("Ruta Telecom: "+s.telecomRoute)
                 if(s.partial.isNotBlank())Text("Provisional: "+s.partial)
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                     Text("Interlocutor · "+s.remoteLang,style=MaterialTheme.typography.labelMedium)

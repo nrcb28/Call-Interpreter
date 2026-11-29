@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -19,7 +21,7 @@
         <activity android:name=".HistoryActivity" android:exported="false"/>
         <activity android:name=".VoipLabActivity" android:exported="false"/>
         <service android:name=".LiveInterpreterService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
-        <service android:name=".VoipSessionService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
+        <service android:name=".VoipSessionService" android:exported="false" android:foregroundServiceType="microphone|phoneCall" android:stopWithTask="true"/>
         <service android:name=".ManualOverlayService" android:exported="false"/>
     </application>
 </manifest>

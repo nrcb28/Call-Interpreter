@@ -8,6 +8,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.media.AudioManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 
@@ -31,6 +33,7 @@ class VoipSessionService:Service() {
     private var observer:Job?=null
     private var lastMuted=false
     private var lastConnected=false
+    private var telecomForeground=false
     private val manager by lazy{getSystemService(NOTIFICATION_SERVICE) as NotificationManager}
     override fun onBind(intent:Intent?):IBinder?=null
     private fun action(id:String,action:String,request:Int):PendingIntent =
@@ -40,6 +43,15 @@ class VoipSessionService:Service() {
         val open=PendingIntent.getActivity(this,NOTIFICATION_ID,Intent(this,VoipLabActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if(TelecomBridge.included && telecomForeground){
+            val person=Person.Builder().setName("Call Interpreter").setImportant(true).build()
+            return NotificationCompat.Builder(this,CHANNEL)
+                .setSmallIcon(android.R.drawable.sym_call_incoming)
+                .setContentTitle("Llamada propia").setContentIntent(open)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET).setOngoing(true)
+                .setStyle(NotificationCompat.CallStyle.forOngoingCall(person,action(id,STOP,NOTIFICATION_ID+2)))
+                .addAction(0,if(muted)"Reactivar voz" else "Silenciar",action(id,MUTE,NOTIFICATION_ID+1)).build()
+        }
         return Notification.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(if(connected)"Llamada propia activa" else "Preparando llamada propia")
@@ -71,7 +83,13 @@ class VoipSessionService:Service() {
             val note=notification(request.owner,false,false)
             if(Build.VERSION.SDK_INT>=30)startForeground(NOTIFICATION_ID,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(NOTIFICATION_ID,note)
-            val c=VoipController(applicationContext);controller=c
+            val c=VoipController(applicationContext){
+                telecomForeground=true
+                val callNotification=notification(request.owner,false,false)
+                if(Build.VERSION.SDK_INT>=30)
+                    startForeground(NOTIFICATION_ID,callNotification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+                else startForeground(NOTIFICATION_ID,callNotification)
+            };controller=c
             c.connect(request.endpoint,request.invite,request.remote,request.native,true)
             VoipServiceStore.setVoice(request.owner){draft,provider->if(draft==null)c.stopSpeech() else c.speakApproved(draft,provider)}
             observer=scope.launch {

@@ -6,7 +6,9 @@ plugins {
 // Experimental Nano SDK is isolated from the default build.
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
+val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
 android {
+    sourceSets["main"].java.srcDir(if (enableTelecom) "src/telecom/kotlin" else "src/noTelecom/kotlin")
     sourceSets["main"].java.srcDir(if (enableWhisper) "src/whisper/kotlin" else "src/noWhisper/kotlin")
     if (enableWhisper) {
         ndkVersion = "27.2.12479018"
@@ -37,6 +39,8 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    implementation("androidx.core:core-ktx:1.15.0")
+    if (enableTelecom) implementation("androidx.core:core-telecom:1.0.0")
     if (enableNano) implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
