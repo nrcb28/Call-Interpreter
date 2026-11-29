@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 30, 31, 32, 33, 34, 35, 36]
+        api: [29, 30, 31, 32, 33, 34, 35, 36, '36.1', '37.0']
         arch: [x86_64]
         include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"api":30,"arch":"x86"}]' || '[]') }}
     steps:
