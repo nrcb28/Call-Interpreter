@@ -59,3 +59,6 @@ La variante opcional PocketTTS permite inscribir una referencia de voz propia ci
 - Native WebRTC media interpretation and fully validated builds remain pending. No APK or infrastructure deployment is claimed.
 
 Android also includes an optional private text API screen. Issue a token with `python caption_server/admin.py issue --scope translate --ttl 900`; never paste the administrative token. No server is configured by default.
+
+## 0.6.0-alpha — offline
+Strict build `gradle -PstrictOffline=true :app:assembleDebug` removes Internet permission and network calling/API components. Includes a 33-phrase six-language repertoire, temporary verified TSV packs, local contextual replies, optional direct Whisper speech-to-English and TXT/simple SRT translation. Models must be imported/prepared; no universal free-text translation on a clean install without models. See [offline edition](docs/OFFLINE.md). No build/device certification yet.

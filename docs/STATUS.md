@@ -1,4 +1,4 @@
-# Estado de implementación — 0.5.0-alpha
+# Estado de implementación — 0.6.0-alpha
 
 Estados: «código» significa implementación publicada, no aceptación funcional. «Laboratorio» significa integración experimental separada. No se ha compilado el APK completo en el entorno de trabajo ni se dispone de pruebas físicas confirmadas.
 
@@ -85,3 +85,9 @@ Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada 
 - WebRTC nativo con medios interpretados, síntesis SIP, internacionalización total, perfiles múltiples y beta instalable siguen pendientes. No se ha verificado build Android.
 
 - Android: pantalla independiente de traducción con API propia, HTTPS, token temporal translate y aprobación por petición. No fallback automático ni historial enviado. Sin verificación de build o conexión real.
+
+## 0.6 — offline estricto
+- Variante sin permiso INTERNET (verificación de APK configurada en CI), sin APIs privadas ni VoIP/WebRTC, sin descargas ni proveedores de voz externos. Modelos importados/locales; comprobar caché de ML Kit al actualizar.
+- Repertorio 33 frases × 6 idiomas y paquetes TSV temporales verificados; respuestas contextuales pretraducidas y marcado de coincidencia exacta. No traductor general sin modelos.
+- Whisper directo al inglés de archivos y fragmentos presenciales; no genera texto original en ese modo. TXT/SRT local, límites, líneas sin traducir conservadas y exportación explícita de texto.
+- Pendiente ejecución Android/NDK, pruebas en modo avión, revisión lingüística y de seguridad. Google Teléfono permanece manual.

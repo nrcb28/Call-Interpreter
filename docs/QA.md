@@ -49,3 +49,8 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - Caption API: permiso incorrecto, TTL, revocación, root rechazado en inferencia, tamaño y formato PCM, rate-limit, ocupación del motor, no logs ni egress, administración no accesible desde proxy. Prueba con modelos reales y dos extensiones SIP; no declarar producción sin auditoría.
 
 - Android API client: invalid cert, redirects, expired/revoked token, wrong scope, malformed/oversize response, leaving Activity, no implicit fallback, no transmission until explicit authorization.
+
+## 0.6 offline gates
+- Build strict APK and inspect final permissions and removed components. Try airplane mode with a clean install, prepared model cache and local file imports; verify no auto-download and no browser or external voice provider. Test Vosk/Whisper/Pocket optional builds individually. Check final merged manifest and logcat/network isolation.
+- Phrasebook exact/ambiguous matches, negation, custom TSV SHA, malformed UTF-8, import cancellation, no automatic use of custom phrases. Review translations with native speakers.
+- Whisper direct English: valid multilingual model, non-English audio, silence, incorrect model, output label and cancellation; no MT model needed. TXT/SRT limits, malformed timestamps/markup, preserving untranslated lines, cancellation, local plaintext export and no unintended persistence.
