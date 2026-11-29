@@ -20,3 +20,7 @@ The reported GitHub Actions screenshot shows setup-gradle succeeded and the raw 
 Run 46292682439: SDK preparation succeeded for all five profiles. Kotlin compiler reported duplicate `Session.asr` declarations (ASR choice and PCM channel), invalid Activity context in VoIP hang-up, Pocket FloatArray.fill integer mismatch, and Nano dependency Kotlin 2.2 metadata versus compiler 2.0. Rename ASR choice, qualify Activity context, use 0f, align Kotlin/Compose compiler 2.2.21, AGP 8.10.1 and Gradle 8.11.1. No metadata compatibility override. Await actual APK checks before calling this successful.
 
 Run 46293102143: Recovery, Standard and Lite assembled successfully. Recovery passed signature/native checks; its lint failure (StateFlow.value in composition) was fixed with collectAsState. Standard/Lite native report showed only 32-bit armeabi-v7a/x86 libs failing 16 KiB alignment; all arm64-v8a and x86_64 libraries passed. Restrict all profiles to arm64-v8a/x86_64 rather than weakening checks. This drops 32-bit-only devices; rebuild required. Fixed LocalDocumentActivity progress property JVM collision with Activity.setProgress. No physical device acceptance yet.
+
+## 0.6.10-alpha
+
+See [the Full build and acceptance report](QA_NATIVE_CAPTION.md) for run IDs, debug certificate and APK integrity results.

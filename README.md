@@ -90,3 +90,7 @@ Optional accessibility adapter restricted to event sources in com.google.android
 
 ## 0.6.9 — native caption validation hardening
 Extracted a clock-injected session lifecycle with JVM tests for strict phase progression, ID filtering, expiration, call end, lock, disconnection, duplicate text, and stale epochs. Native caption UI checks installed models before arming, clears on screen-off, labels previous translations and hides stale reply suggestions. Emulator smoke checks now run on PRs (Lite shared UI on API 29 and 35). These cannot verify actual proprietary Live Caption text export on Nothing OS. No new permission or expanded reader scope.
+
+## 0.6.10 — local captions and editable call replies
+
+The experimental native caption adapter displays only the current translation, clears stale captions, and offers editable local replies with manual copy. Prepare the selected language pair from the call screen. Full includes the optional local engines and app-to-app call tools. Ordinary Google Phone call translation on Nothing Phone (1) still requires physical verification. See [build evidence and the Nothing test procedure](docs/QA_NATIVE_CAPTION.md).

@@ -110,3 +110,7 @@ Asistente inicial de cuatro pasos, permisos opcionales con comprobación al volv
 
 ## 0.6.6 — guía de llamadas
 Nueva pestaña Llamadas y ayuda: sistema SIM no traducido por la app, instrucciones de subtítulos/traducción del fabricante, modo manual PiP, prueba local de MT EN/ES y configuración guiada de modelos VoIP. Comprobación previa ASR/MT con aceptación expresa de conexión sin subtítulos si falta preparación. No implica recepción de llamadas públicas ni instalación de un relay. Sin permisos adicionales. Validación física pendiente.
+
+## 0.6.10-alpha — subtítulos nativos y edición Full
+
+Consulta [la matriz de aceptación y la evidencia de compilación](QA_NATIVE_CAPTION.md). El acceso autorizado a subtítulos del sistema y la traducción de una llamada SIM real siguen pendientes de verificación física.
