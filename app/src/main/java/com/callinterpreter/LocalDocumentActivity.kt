@@ -23,7 +23,7 @@ class LocalDocumentActivity:ComponentActivity(){
     private var result by mutableStateOf("")
     private var status by mutableStateOf("")
     private var busy by mutableStateOf(false)
-    private var progress by mutableIntStateOf(0)
+    private var documentProgress by mutableIntStateOf(0)
     private var work:Job?=null
     private var epoch=0L
     private var pendingKind:LocalDocumentKind?=null
@@ -67,11 +67,11 @@ class LocalDocumentActivity:ComponentActivity(){
             }
         }
     }
-    private fun clear(){epoch++;work?.cancel();work=null;lines=emptyList();result="";status="";busy=false;progress=0}
+    private fun clear(){epoch++;work?.cancel();work=null;lines=emptyList();result="";status="";busy=false;documentProgress=0}
     private fun translate(from:String,to:String){
         if(busy||lines.isEmpty()||!LiveStore.beginImport())return
         val id=++epoch;val snapshot=lines
-        busy=true;result="";progress=0;status="Traduciendo localmente…"
+        busy=true;result="";documentProgress=0;status="Traduciendo localmente…"
         work=lifecycleScope.launch{
             try{
                 val engine=LocalTranslation()
@@ -86,7 +86,7 @@ class LocalDocumentActivity:ComponentActivity(){
                     else null
                     if(translated==null||!LocalTextDocument.validReplacement(translated)){output.add(line.text);skipped++}
                     else output.add(translated)
-                    progress=(index+1)*100/snapshot.size
+                    documentProgress=(index+1)*100/snapshot.size
                 }
                 if(id==epoch){
                     result=output.joinToString("\n")
@@ -114,7 +114,7 @@ class LocalDocumentActivity:ComponentActivity(){
                     LanguagePicker("Destino",target,{target=it;result="";confirm=false})
                 }
                 if(lines.isNotEmpty())Button(onClick={translate(source,target)},enabled=!busy){Text("Traducir sin Internet")}
-                if(busy)LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
+                if(busy)LinearProgressIndicator(progress={documentProgress/100f},modifier=Modifier.fillMaxWidth())
                 Text(status)
                 if(result.isNotEmpty()){
                     Text(result.take(6000))
