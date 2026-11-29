@@ -126,3 +126,13 @@ jobs:
         with:
           name: call-interpreter-webrtc-experimental
           path: app/build/outputs/apk/debug/*.apk
+  sip-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cd sip_lab && npm install --ignore-scripts && npm run check
+      - run: cd sip_lab && npm run build

@@ -61,7 +61,7 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))}) } }
+        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}}) } }
     }
     private fun overlay() {
         if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
@@ -107,7 +107,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit) {
     val s=vm.state
     var consent by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(true) }
@@ -117,6 +117,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     var notice by remember { mutableStateOf("") }
     var previewText by remember { mutableStateOf<Pair<String,String>?>(null) }
     var showGlossary by remember { mutableStateOf(false) }
+    var showSip by remember{mutableStateOf(false)}
+    var sipUrl by remember{mutableStateOf("")}
     var term by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     LaunchedEffect(s.source,s.native,s.mode,s.active,s.paused){previewText=null;stopPreview()}
@@ -143,6 +145,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             if(s.mode==Mode.VOIP) {
                 OutlinedButton(onClick=openVoip) {Text("Abrir llamada experimental app a app")}
                 OutlinedButton(onClick=openWebRtc){Text("Laboratorio WebRTC nativo")}
+                OutlinedButton(onClick={showSip=true}){Text("Laboratorio SIP en navegador")}
+                if(showSip){
+                    Text("Cliente SIP independiente: sirve sip_lab/public por HTTPS. Sin traducción ni credenciales compartidas.")
+                    OutlinedTextField(sipUrl,{sipUrl=it.take(500)},label={Text("URL HTTPS de tu laboratorio")},singleLine=true)
+                    Button(onClick={openSip(sipUrl.trim());showSip=false;sipUrl=""},enabled=runCatching{java.net.URI(sipUrl.trim()).let{it.scheme=="https"&&!it.host.isNullOrBlank()&&it.userInfo==null}}.getOrDefault(false)){Text("Abrir en navegador")}
+                }
             }
         } }
         LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})

@@ -1,0 +1,16 @@
+{
+  "name": "call-interpreter-sip-lab",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --outfile=public/app.js",
+    "check": "node --check src/main.js"
+  },
+  "dependencies": {
+    "sip.js": "0.21.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}

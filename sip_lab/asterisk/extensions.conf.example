@@ -1,0 +1,6 @@
+; Internal extensions only; deliberately no trunk, emergency or public dialplan.
+[ci-internal]
+exten => 1001,1,Dial(PJSIP/1001,30)
+ same => n,Hangup()
+exten => 1002,1,Dial(PJSIP/1002,30)
+ same => n,Hangup()

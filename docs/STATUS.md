@@ -53,3 +53,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Core-Telecom: compilación experimental opt-in (androidx.core:core-telecom 1.0.0), registro de llamadas propias salientes al estar listo el relay, CallStyle, ruta y silencio del sistema. Si Telecom interrumpe o falla, se finaliza la llamada; no retención ni llamadas entrantes. Sin pruebas de compilación o dispositivos; la edición básica conserva su ruta de audio.
 
 - WebRTC nativo opcional: cliente humano app-a-app en Activity visible, SDK 150.7871.01, señalización WSS SDP/ICE con invitaciones y límites, STUN propio opcional. No integra ASR ni voz sintética por falta de adaptador de pistas PCM verificado; no TURN, no pruebas físicas. El transporte PCM anterior conserva interpretación y síntesis.
+
+- SIP: laboratorio web SIP.js con registro, llamadas humanas y respuesta manual entre extensiones 1001/1002 de centralita privada; plantillas PJSIP/DTLS-SRTP y acceso voluntario desde Android. Sin cliente SIP nativo, sin acceso a PSTN ni traducción de medios SIP; pendiente despliegue y validación.

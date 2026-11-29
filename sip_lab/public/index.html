@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Call Interpreter · SIP lab</title><link rel="stylesheet" href="style.css"></head>
+<body><main><h1>Call Interpreter · SIP</h1>
+<p>Laboratorio de voz humana para centralita propia. No traduce audio ni envía voz sintética. Usa HTTPS y una cuenta SIP de pruebas.</p>
+<fieldset id="settings"><legend>Conexión privada</legend>
+<label>WebSocket seguro de la centralita<input id="server" placeholder="wss://pbx.example.test/ws" autocomplete="off"></label>
+<label>Dominio SIP<input id="domain" placeholder="pbx.example.test" autocomplete="off"></label>
+<label>Extensión local<select id="extension"><option>1001</option><option>1002</option></select></label>
+<label>Contraseña SIP<input id="password" type="password" autocomplete="off"></label>
+<label class="consent"><input id="consent" type="checkbox">Autorizo usar mi cuenta y el micrófono en esta centralita privada.</label>
+<button id="connect">Registrar</button></fieldset>
+<fieldset id="controls" disabled><legend>Llamada</legend>
+<label>Extensión destino<select id="target"><option>1002</option><option>1001</option></select></label>
+<button id="call">Llamar</button><button id="answer" disabled>Responder</button><button id="hangup" disabled>Colgar / rechazar</button>
+<button id="disconnect">Desconectar</button><audio id="audio" controls autoplay></audio></fieldset>
+<p id="status" role="status" aria-live="polite">Sin conexión</p>
+<p>No se permiten destinos públicos ni llamadas de emergencia. Las credenciales se mantienen en memoria y no se guardan.</p>
+</main><script type="module" src="app.js"></script></body></html>
