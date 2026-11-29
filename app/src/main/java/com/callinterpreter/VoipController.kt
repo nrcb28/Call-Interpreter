@@ -28,10 +28,11 @@ data class VoipState(
     val session:String?=null,val connected:Boolean=false,val status:String="Sin llamada",
     val interpreter:String="Sin ASR",val partial:String="",val turns:List<LiveTurn> = emptyList(),
     val replies:List<Reply> = emptyList(),val muted:Boolean=false,
-    val droppedTx:Long=0,val droppedRx:Long=0
+    val droppedTx:Long=0,val droppedRx:Long=0,
+    val remoteLang:String="en",val nativeLang:String="es"
 )
 
-/** Experimental, foreground-only app-to-app transport. Never operates on a cellular call. */
+/** Experimental app-to-app transport, owned by a visible foreground service. Never operates on a cellular call. */
 class VoipController(private val context:Context):AutoCloseable {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
@@ -74,7 +75,7 @@ class VoipController(private val context:Context):AutoCloseable {
                 val request=Request.Builder().url(endpoint(base,invite.roomId))
                     .header("Authorization",invite.authorization).build()
                 val s=Session(invite.codec(),remote,native)
-                current=s;mutable.value=VoipState(session=s.id,status="Conectando al relay WSS…")
+                current=s;mutable.value=VoipState(session=s.id,status="Conectando al relay WSS…",remoteLang=remote,nativeLang=native)
                 s.ws=client.newWebSocket(request,object:WebSocketListener(){
                     override fun onOpen(webSocket:WebSocket,response:Response) {
                         scope.launch{if(current===s)update(s){it.copy(status="Conectado al relay; esperando participante.")}}

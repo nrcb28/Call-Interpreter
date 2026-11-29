@@ -20,3 +20,5 @@
 12. Accessibility: large font, RTL, keyboard, screen reader. UI translations are still pending.
 
 Record actual device/OS/model version and pass/fail; never report planned results as measured.
+
+13. VoIP FGS: permiso de notificaciones, inicio visible, invitación caducada, bloqueo, silencio/colgar desde notificación, rotación y vuelta a pantalla, muerte de proceso, captura presencial simultánea rechazada. Validar que el audio se libera y no se reinicia automáticamente.

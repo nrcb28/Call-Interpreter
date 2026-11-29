@@ -32,3 +32,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Extractos de hasta 12 turnos bajo petición, sin inferir compromisos; exportación voluntaria mediante copia.
 - Percentiles locales de hasta 200 mediciones, informe JSON sin conversación; adaptación básica a estado térmico, RAM y ahorro de energía.
 - Pruebas JVM añadidas; todavía no se dispone de ejecución CI confirmada.
+
+- Llamada propia: servicio de micrófono visible iniciado desde Activity autorizada, invitación efímera en RAM, acciones de silencio y colgar desde notificación; sin reinicio automático ni Core-Telecom. Pruebas de bloqueo y continuidad pendientes.

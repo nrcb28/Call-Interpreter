@@ -17,6 +17,7 @@
         <activity android:name=".LiveInterpreterActivity" android:exported="false"/>
         <activity android:name=".VoipLabActivity" android:exported="false"/>
         <service android:name=".LiveInterpreterService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
+        <service android:name=".VoipSessionService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
         <service android:name=".ManualOverlayService" android:exported="false"/>
     </application>
 </manifest>

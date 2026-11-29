@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
+import android.app.NotificationManager
+import androidx.lifecycle.Lifecycle
 import android.os.PersistableBundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -20,15 +23,27 @@ import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.RoomInvite
 
 class VoipLabActivity:ComponentActivity() {
-    private val controller by lazy{VoipController(this)}
     private var notice by mutableStateOf("")
-    private val micPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){
-        notice=if(it)"Permiso concedido; pulsa conectar de nuevo." else "Permiso denegado."
+    private val micPermission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
+        notice="Revisa permisos; autoriza y pulsa conectar de nuevo."
     }
     private fun connect(url:String,code:String,remote:String,native:String,consent:Boolean){
-        if(!consent)return
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){micPermission.launch(Manifest.permission.RECORD_AUDIO);return}
-        controller.connect(url,code,remote,native,consent)
+        if(!consent || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
+        val permissions=mutableListOf<String>()
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)permissions.add(Manifest.permission.RECORD_AUDIO)
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        if(permissions.isNotEmpty()){micPermission.launch(permissions.toTypedArray());return}
+        val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        VoipSessionService.setupNotification(manager)
+        if(!manager.areNotificationsEnabled() || manager.getNotificationChannel(VoipSessionService.CHANNEL).importance==NotificationManager.IMPORTANCE_NONE){
+            notice="Activa las notificaciones para poder colgar desde segundo plano.";return
+        }
+        val id=VoipServiceStore.reserve(url,code,remote,native)?:run{notice="Ya hay una sesión o importación activa.";return}
+        try{
+            startForegroundService(Intent(this,VoipSessionService::class.java)
+                .setAction(VoipSessionService.START).putExtra(VoipSessionService.OWNER,id))
+        }catch(e:RuntimeException){VoipServiceStore.finish(id,"Android rechazó el inicio visible del servicio.")}
     }
     private fun copy(text:String) {
         val clip=ClipData.newPlainText("Call Interpreter",text)
@@ -39,7 +54,7 @@ class VoipLabActivity:ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {MaterialTheme{
-            val s by controller.state.collectAsState()
+            val s by VoipServiceStore.state.collectAsState()
             var endpoint by remember{mutableStateOf("")}
             var code by remember{mutableStateOf("")}
             var remote by remember{mutableStateOf("en")}
@@ -67,15 +82,15 @@ class VoipLabActivity:ComponentActivity() {
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
                     Button(onClick={connect(endpoint,code,remote,native,consent);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text("Conectar")}
                 }else{
-                    Text("Mantén esta pantalla abierta. La llamada termina al abandonar la actividad.")
-                    if(s.connected)OutlinedButton(onClick=controller::toggleMute){Text(if(s.muted)"Reactivar envío de voz" else "Silenciar envío de voz")}
-                    Button(onClick={controller.end();code="";consent=false},modifier=Modifier.fillMaxWidth()){Text("Colgar y borrar")}
+                    Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
+                    if(s.connected) Text(if(s.muted)"Envío silenciado; usa la notificación para reactivar." else "Envío activo; usa la notificación para silenciar.")
+                    Button(onClick={stopService(Intent(this,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth()){Text("Colgar y borrar")}
                 }
                 Text(s.status,style=MaterialTheme.typography.titleMedium)
                 Text(s.interpreter);if(notice.isNotEmpty())Text(notice)
                 if(s.partial.isNotBlank())Text("Provisional: "+s.partial)
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
-                    Text("Interlocutor · "+remote,style=MaterialTheme.typography.labelMedium)
+                    Text("Interlocutor · "+s.remoteLang,style=MaterialTheme.typography.labelMedium)
                     Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
                 }}}
                 if(s.replies.isNotEmpty()){
@@ -87,9 +102,7 @@ class VoipLabActivity:ComponentActivity() {
                 Text("Discontinuidades TX: "+s.droppedTx+" · RX: "+s.droppedRx)
                 OutlinedButton(onClick={finish()}){Text("Volver")}
             }
-            LaunchedEffect(s.session){if(s.session==null && s.status!="Sin llamada")code=""}
+            LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
         }}
     }
-    override fun onStop(){if(controller.state.value.session!=null)controller.end("Llamada finalizada al salir de la pantalla.");super.onStop()}
-    override fun onDestroy(){controller.close();super.onDestroy()}
 }

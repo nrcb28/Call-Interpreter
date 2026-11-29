@@ -15,13 +15,13 @@ object LiveStore {
     private val mutable=MutableStateFlow(LiveState())
     val state=mutable.asStateFlow()
     @Synchronized fun reserve(source:String,target:String):String? {
-        if(mutable.value.session!=null || mutable.value.importing)return null
+        if(mutable.value.session!=null || mutable.value.importing || VoipServiceStore.isActive())return null
         val id=UUID.randomUUID().toString()
         mutable.value=LiveState(id,source,target,"Preparando sesión autorizada…")
         return id
     }
     @Synchronized fun beginImport():Boolean {
-        if(mutable.value.session!=null || mutable.value.importing)return false
+        if(mutable.value.session!=null || mutable.value.importing || VoipServiceStore.isActive())return false
         mutable.update{it.copy(importing=true)};return true
     }
     @Synchronized fun endImport(){mutable.update{it.copy(importing=false)}}

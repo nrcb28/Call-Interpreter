@@ -61,6 +61,7 @@ class LiveInterpreterActivity:ComponentActivity() {
     }
     private fun start(source:String,target:String,consent:Boolean) {
         if(!consent || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
+        if(VoipServiceStore.isActive()){status="Ya hay una llamada propia activa.";return}
         if(!models.ready(source)){status="Importa primero el modelo ASR de origen.";return}
         if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL){status="No se permite durante comunicaciones activas.";return}
         val missing=mutableListOf<String>()

@@ -39,7 +39,7 @@ class MainActivity:ComponentActivity() {
     private fun startDictation(speaker:Speaker) {
         val s=vm.state
         if(s.mode!=Mode.FACE_TO_FACE || !s.active || s.paused || s.busy) return
-        if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || LiveStore.state.value.session!=null){dictationStatus="Micrófono no disponible: hay otra sesión o comunicación activa.";return}
+        if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || (LiveStore.state.value.session!=null || VoipServiceStore.isActive())){dictationStatus="Micrófono no disponible: hay otra sesión o comunicación activa.";return}
         if(!dictation.available()) {dictationStatus="Reconocimiento local no disponible en este dispositivo.";return}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
             requestedSpeaker=speaker;audioPermission.launch(Manifest.permission.RECORD_AUDIO);return
@@ -74,7 +74,7 @@ class MainActivity:ComponentActivity() {
     }
     private fun preview(text:String,tag:String):Boolean {
         val engine=tts ?: return false
-        if(!ttsReady || (getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || LiveStore.state.value.session!=null) return false
+        if(!ttsReady || (getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL || (LiveStore.state.value.session!=null || VoipServiceStore.isActive())) return false
         val locale=Locale.forLanguageTag(tag)
         val voice=engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language==locale.language } ?: return false
         if(engine.setVoice(voice)!=TextToSpeech.SUCCESS) return false
