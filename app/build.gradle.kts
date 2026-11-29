@@ -6,6 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 // Experimental Nano SDK is isolated from the default build.
+val enableVosk = providers.gradleProperty("enableVosk").map { it != "false" }.orElse(true).get()
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
@@ -18,6 +19,7 @@ if (enablePocket) {
     require(sha == "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50") { "Sherpa AAR SHA-256 mismatch" }
 }
 android {
+    sourceSets["main"].java.srcDir(if (enableVosk) "src/vosk/kotlin" else "src/noVosk/kotlin")
     sourceSets["main"].java.srcDir(if (enablePocket) "src/pocket/kotlin" else "src/noPocket/kotlin")
     sourceSets["main"].java.srcDir(if (enableWebRtc) "src/webrtc/kotlin" else "src/noWebrtc/kotlin")
     sourceSets["main"].java.srcDir(if (enableTelecom) "src/telecom/kotlin" else "src/noTelecom/kotlin")
@@ -39,8 +41,9 @@ android {
         applicationId = "com.callinterpreter"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-alpha"
+        versionCode = 4
+        versionName = if(enableVosk) "0.4.0-alpha" else "0.4.0-alpha-lite"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -50,6 +53,9 @@ android {
     buildFeatures { compose = true }
 }
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
     implementation(project(":core"))
     if (enablePocket) implementation(files(sherpaAar))
     if (enableWebRtc) implementation("io.github.webrtc-sdk:android:150.7871.01")
@@ -58,8 +64,10 @@ dependencies {
     if (enableNano) implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    if (enableVosk) {
+        implementation("net.java.dev.jna:jna:5.18.1@aar")
+        implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    }
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.material3:material3")

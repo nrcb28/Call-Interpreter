@@ -95,7 +95,7 @@ class LiveInterpreterActivity:ComponentActivity() {
             val active=s.session!=null
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text("Intérprete presencial",style=MaterialTheme.typography.headlineMedium)
-                Text("Experimental · Vosk local · no Google Teléfono ni VoIP")
+                Text(if(VoskRuntime.included)"Experimental · Vosk local · no Google Teléfono ni VoIP" else "Edición Lite: Vosk no incluido. Usa dictado local de Android si está disponible.")
                 Text("La sesión de micrófono solo comienza desde esta pantalla con autorización y notificación. No se graba un archivo.")
                 if(!active){
                     Text("Idioma ASR de origen")
@@ -107,7 +107,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                         Text("Descarga el ZIP oficial. Verifica su procedencia y SHA-256 antes de importarlo. No se distribuyen pesos en este repositorio.")
                         OutlinedButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://alphacephei.com/vosk/models")))}){Text("Catálogo oficial Vosk")}
                         OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Button(onClick={importModel(source,hash)},enabled=!s.importing&&hash.length==64){Text("Importar ZIP")}
+                        Button(onClick={importModel(source,hash)},enabled=VoskRuntime.included&&!s.importing&&hash.length==64){Text("Importar ZIP")}
                     } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text(stringResource(R.string.ui_remove_model))}
                     Text("Prepara también los modelos de traducción de ambos idiomas desde el centro de idiomas principal.")
                     Row{Checkbox(consent,{consent=it});Text("Autorizo el micrófono para esta conversación presencial y he informado a los participantes.",modifier=Modifier.padding(top=8.dp))}

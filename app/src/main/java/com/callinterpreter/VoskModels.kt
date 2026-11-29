@@ -7,7 +7,6 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
-import org.vosk.Model
 
 /** Experimental imports: a user must verify the archive hash and origin independently.
  * No executable downloads, no automatic model activation, no writing outside app-private storage.
@@ -32,12 +31,13 @@ class VoskModels(private val context:Context) {
     private val root=File(context.noBackupFilesDir,"vosk-models")
     fun location(tag:String):File=File(root,requireNotNull(catalog[tag]))
     fun ready(tag:String):Boolean {
-        if(tag !in catalog)return false
+        if(!VoskRuntime.included || tag !in catalog)return false
         val model=location(tag)
         return model.isDirectory && File(model,"am/final.mdl").isFile &&
             File(model,"conf/model.conf").isFile && File(model,"graph").isDirectory
     }
     suspend fun install(tag:String,uri:Uri,expectedSha:String)=withContext(Dispatchers.IO) {
+        check(VoskRuntime.included){"Vosk no incluido en esta compilación"}
         require(expectedSha.matches(Regex("[a-fA-F0-9]{64}")))
         val target=location(tag)
         check(!target.exists()){"Retira el modelo anterior primero"}
@@ -97,7 +97,7 @@ class VoskModels(private val context:Context) {
             }
             check(File(extracted,"am/final.mdl").isFile && File(extracted,"conf/model.conf").isFile && File(extracted,"graph").isDirectory)
             // Validate that native runtime can open the model before moving it into the active directory.
-            Model(extracted.absolutePath).use { }
+            VoskModel(extracted.absolutePath).use { }
             ensureActive()
             check(extracted.renameTo(target))
         } finally {stage.deleteRecursively()}

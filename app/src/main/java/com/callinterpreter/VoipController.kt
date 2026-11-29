@@ -15,8 +15,6 @@ import okhttp3.*
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
-import org.vosk.Model
-import org.vosk.Recognizer
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -278,8 +276,8 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         if(mem.lowMemory||power.isPowerSaveMode||power.currentThermalStatus>=android.os.PowerManager.THERMAL_STATUS_SEVERE){
             update(s){it.copy(localInterpreter="ASR TX omitido por recursos; voz humana continúa.")};return
         }
-        Model(models.location(s.nativeLang).absolutePath).use{model->
-            Recognizer(model,16000f).use{recognizer->
+        VoskModel(models.location(s.nativeLang).absolutePath).use{model->
+            model.recognizer(16000f).use{recognizer->
                 currentCoroutineContext().ensureActive()
                 s.txAsrEnabled.set(true);update(s){it.copy(localInterpreter="ASR TX local; traducción de tu voz")}
                 val finals=Channel<LiveTurn>(6,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
@@ -328,8 +326,8 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         if(!models.ready(s.remoteLang)||!translator.ready(s.remoteLang)||!translator.ready(s.nativeLang)){
             update(s){it.copy(interpreter="Prepara el modelo ASR remoto y los idiomas ML Kit; voz humana disponible.")};return
         }
-        Model(models.location(s.remoteLang).absolutePath).use { model ->
-            Recognizer(model,16000f).use { recognizer ->
+        VoskModel(models.location(s.remoteLang).absolutePath).use { model ->
+            model.recognizer(16000f).use { recognizer ->
                 currentCoroutineContext().ensureActive();s.asrEnabled.set(true)
                 update(s){it.copy(interpreter="ASR RX local; traducción del interlocutor")}
                 val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->

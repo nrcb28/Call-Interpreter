@@ -18,8 +18,6 @@ import org.json.JSONObject
 import com.callinterpreter.core.AsrFrame
 import com.callinterpreter.core.StreamContinuity
 import com.callinterpreter.core.AudioLevel
-import org.vosk.Model
-import org.vosk.Recognizer
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -104,8 +102,8 @@ class LiveInterpreterService:Service() {
         check(models.ready(source))
         val translator=LocalTranslation()
         check(translator.ready(source) && translator.ready(target))
-        Model(models.location(source).absolutePath).use { model ->
-            Recognizer(model,16000f).use { recognizer ->
+        VoskModel(models.location(source).absolutePath).use { model ->
+            model.recognizer(16000f).use { recognizer ->
                 currentCoroutineContext().ensureActive()
                 check(captureAllowed())
                 val minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)

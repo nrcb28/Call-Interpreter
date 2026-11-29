@@ -1,0 +1,56 @@
+package com.callinterpreter
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.view.WindowManager
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CompatibilitySmokeTest {
+    @Suppress("DEPRECATION")
+    @Test fun noPrivilegedPermissionsOrExportedServices(){
+        val context=ApplicationProvider.getApplicationContext<Context>()
+        val info=context.packageManager.getPackageInfo(context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_ACTIVITIES)
+        val requested=info.requestedPermissions.orEmpty().toSet()
+        assertFalse(Manifest.permission.READ_CALL_LOG in requested)
+        assertFalse(Manifest.permission.CALL_PHONE in requested)
+        assertFalse("android.permission.CAPTURE_AUDIO_OUTPUT" in requested)
+        assertFalse("android.permission.READ_PHONE_STATE" in requested)
+        assertTrue(info.services.orEmpty().filter{it.name.startsWith("com.callinterpreter.")}.none{it.exported})
+        assertTrue(info.activities.orEmpty().filter{it.name.startsWith("com.callinterpreter.") && !it.name.endsWith(".MainActivity")}.none{it.exported})
+        assertEquals(29,context.applicationInfo.minSdkVersion)
+        assertEquals(35,context.applicationInfo.targetSdkVersion)
+    }
+    @Test fun startsAndRecreatesWithoutStartingCapture(){
+        ActivityScenario.launch(MainActivity::class.java).use{scenario->
+            scenario.onActivity{
+                assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+                assertFalse(VoipServiceStore.isActive())
+                assertNull(LiveStore.state.value.session)
+            }
+            scenario.recreate()
+            scenario.onActivity{
+                assertFalse(VoipServiceStore.isActive())
+                assertNull(LiveStore.state.value.session)
+            }
+        }
+    }
+    @Test fun languageCatalogHasUniqueTags(){
+        val tags=com.callinterpreter.core.Languages.all.map{it.tag}
+        assertEquals(30,tags.size)
+        assertEquals(tags.size,tags.toSet().size)
+        if(!VoskRuntime.included){
+            val context=ApplicationProvider.getApplicationContext<Context>()
+            assertFalse(VoskModels(context).ready("en"))
+        }
+        assertTrue(Build.VERSION.SDK_INT>=29)
+    }
+}

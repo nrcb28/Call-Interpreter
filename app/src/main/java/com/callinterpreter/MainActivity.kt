@@ -127,7 +127,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     LaunchedEffect(s.active){if(!s.active){term="";replacement=""}}
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
-        Text("ALPHA · Procesamiento local · Historial opcional cifrado",style=MaterialTheme.typography.labelMedium)
+        Text(if(VoskRuntime.included)"ALPHA · Procesamiento local · Historial opcional cifrado" else "ALPHA LITE · Sin Vosk/JNA · Historial opcional cifrado",style=MaterialTheme.typography.labelMedium)
         Text("Controles principales localizados ES/EN/FR/DE/IT/PT según idioma del sistema; mensajes avanzados todavía en español.",style=MaterialTheme.typography.labelSmall)
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ui_modality),style=MaterialTheme.typography.titleMedium)
