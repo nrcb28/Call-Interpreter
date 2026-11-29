@@ -103,6 +103,8 @@ class WhisperActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         ready=model.exists()
         setContent{MaterialTheme{
+            val live by LiveStore.state.collectAsState()
+            val voip by VoipServiceStore.state.collectAsState()
             var approved by remember{mutableStateOf(false)}
             var english by remember{mutableStateOf(false)}
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -120,7 +122,7 @@ class WhisperActivity:ComponentActivity(){
                         Row{Checkbox(approved,{approved=it});Text("Tengo autorización para procesar este audio.")}
                         Row{Checkbox(english,{english=it;approved=false});Text("Traducir directamente al inglés, sin otro modelo MT")}
                         Button(onClick={consent=approved;pendingEnglish=english;approved=false;audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/*"))},
-                            enabled=approved&&!busy&&!VoipServiceStore.isActive()&&LiveStore.state.value.session==null){Text(if(english)"Traducir archivo al inglés" else "Transcribir archivo local")}
+                            enabled=approved&&!busy&&voip.session==null&&live.session==null&&!live.importing){Text(if(english)"Traducir archivo al inglés" else "Transcribir archivo local")}
                     }
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
