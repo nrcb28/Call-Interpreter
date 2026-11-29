@@ -81,7 +81,8 @@ class MainActivity:ComponentActivity() {
         return engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,"preview")==TextToSpeech.SUCCESS
     }
     private fun stopPreview() { tts?.stop() }
-    override fun onStop() { stopPreview();stopDictation();super.onStop() }
+    override fun onResume(){super.onResume();vm.setVisible(true)}
+    override fun onStop() {vm.setVisible(false);stopPreview();stopDictation();super.onStop() }
     override fun onDestroy() { tts?.shutdown(); tts=null; super.onDestroy() }
 }
 
@@ -242,6 +243,28 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 }
             }
         }
+        Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("IA generativa local · Gemini Nano",style=MaterialTheme.typography.titleMedium)
+            if(!vm.nanoIncluded)Text("Edición básica: las respuestas locales por intención siguen disponibles. Compilación avanzada opcional.")
+            else{
+                Text(s.nanoStatus)
+                Text("Experimental, solo ES/EN, dispositivo compatible y Activity visible. No envía respuestas ni utiliza IA en nube como respaldo.")
+                if(!s.active){
+                    OutlinedButton(onClick={vm.checkNano()},enabled=!s.busy&&!s.nanoBusy){Text("Comprobar disponibilidad")}
+                    OutlinedButton(onClick={vm.checkNano(true)},enabled=!s.busy&&!s.nanoBusy){Text("Preparar modelo local")}
+                }else if(!s.paused){
+                    OutlinedButton(onClick=vm::suggestNano,enabled=!s.busy&&!s.nanoBusy&&s.history.isNotEmpty()){Text("Solicitar borradores locales")}
+                    s.nanoReplies.forEach{reply->
+                        Text(reply.foreign);Text(reply.native)
+                        Row{
+                            TextButton(onClick={vm.editReply(reply)}){Text("Revisar y editar")}
+                            TextButton(onClick={copy(reply.foreign)}){Text("Copiar borrador")}
+                        }
+                    }
+                }
+                if(s.nanoBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }}
         Text("Diagnóstico",style=MaterialTheme.typography.titleLarge)
         Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
         Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))

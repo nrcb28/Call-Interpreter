@@ -19,7 +19,8 @@ data class ScreenState(
     val message:String="Selecciona idiomas y prepara los modelos.",val latencyMs:Long?=null,
     val active:Boolean=false,val paused:Boolean=false,
     val glossary:List<GlossaryEntry> = emptyList(),val notes:List<ExtractiveNote> = emptyList(),
-    val latencies:List<Long> = emptyList(),val degraded:Boolean=false
+    val latencies:List<Long> = emptyList(),val degraded:Boolean=false,
+    val nanoStatus:String="Sin comprobar",val nanoBusy:Boolean=false,val nanoReplies:List<Reply> = emptyList()
 )
 class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     var state by mutableStateOf(ScreenState()); private set
@@ -51,7 +52,13 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     }.toString(2)
 
     private var work:Job?=null
-    private fun invalidate() { work?.cancel(); work=null; gate.invalidate(); state=state.copy(busy=false,replies=emptyList()) }
+    private var nanoJob:Job?=null
+    private var visible=false
+    private var nanoEpoch=0L
+    private fun invalidateNano(){nanoEpoch++;nanoJob?.cancel();nanoJob=null;state=state.copy(nanoBusy=false,nanoReplies=emptyList())}
+    fun setVisible(value:Boolean){visible=value;if(!value)invalidateNano()}
+    val nanoIncluded get()=NanoEngine.included
+    private fun invalidate() { invalidateNano();work?.cancel(); work=null; gate.invalidate(); state=state.copy(busy=false,replies=emptyList()) }
     fun setSource(tag:String) { invalidate(); state=state.copy(source=tag) }
     fun setNative(tag:String) { invalidate(); state=state.copy(native=tag,extra=state.extra.filter { it!=tag }) }
     fun toggleExtra(tag:String) {
@@ -162,6 +169,53 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             }
         }
     }
+    fun checkNano(prepare:Boolean=false){
+        if(!visible || state.active || state.busy || state.nanoBusy)return
+        invalidateNano()
+        val epoch=nanoEpoch
+        state=state.copy(nanoBusy=true,nanoStatus=if(prepare)"Preparando modelo…" else "Comprobando…")
+        nanoJob=viewModelScope.launch{
+            try{
+                val status=withTimeoutOrNull(if(prepare)120_000L else 5000L){
+                    if(prepare)NanoEngine.prepare() else NanoEngine.status()
+                }?:"Tiempo de espera agotado."
+                if(epoch==nanoEpoch&&visible)state=state.copy(nanoStatus=status)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(epoch==nanoEpoch)state=state.copy(nanoStatus="Motor no disponible; se mantienen plantillas.")}
+            catch(e:LinkageError){if(epoch==nanoEpoch)state=state.copy(nanoStatus="Motor incompatible con este dispositivo.")}
+            finally{if(epoch==nanoEpoch)state=state.copy(nanoBusy=false)}
+        }
+    }
+    fun suggestNano(){
+        val s=state
+        val last=s.history.lastOrNull()?:return
+        if(!NanoEngine.included||!visible||!s.active||s.paused||s.busy||s.nanoBusy||
+            last.speaker!=Speaker.REMOTE||last.source !in setOf("es","en")||
+            s.native !in setOf("es","en")||s.source !in setOf("es","en")||
+            !GenerativeDrafts.eligible(last.original)||currentTier()!=QualityTier.FULL){
+            state=state.copy(nanoStatus="IA avanzada no disponible para este contexto o perfil; utiliza las plantillas.")
+            return
+        }
+        invalidateNano()
+        val epoch=nanoEpoch
+        state=state.copy(nanoBusy=true,nanoStatus="Generando borradores locales…")
+        nanoJob=viewModelScope.launch{
+            try{
+                val raw=withTimeoutOrNull(8000){NanoEngine.generate(GenerativeDrafts.prompt(s.history,s.tone))}
+                val drafts=GenerativeDrafts.parse(raw.orEmpty())
+                val replies=mutableListOf<Reply>()
+                for(english in drafts){
+                    val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",s.source)}?:continue
+                    val native=withTimeoutOrNull(2500){engine.translate(english,"en",s.native)}?:continue
+                    replies.add(Reply(foreign,native,"draft"))
+                }
+                if(epoch==nanoEpoch&&visible)state=state.copy(nanoReplies=replies,nanoStatus=if(replies.isEmpty())"Sin borradores válidos; utiliza las plantillas." else "Borradores locales: revisa el significado antes de usar.")
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(epoch==nanoEpoch)state=state.copy(nanoStatus="Falló la IA avanzada; utiliza las plantillas.")}
+            catch(e:LinkageError){if(epoch==nanoEpoch)state=state.copy(nanoStatus="Motor incompatible.")}
+            finally{if(epoch==nanoEpoch)state=state.copy(nanoBusy=false)}
+        }
+    }
     fun editReply(reply:Reply) { input(reply.native); state=state.copy(message="Edita la respuesta y traduce como turno propio.") }
-    override fun onCleared() { work?.cancel(); gate.reset(); super.onCleared() }
+    override fun onCleared() { nanoJob?.cancel();work?.cancel(); gate.reset(); super.onCleared() }
 }

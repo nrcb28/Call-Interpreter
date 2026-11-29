@@ -22,7 +22,7 @@ Android Studio con JDK 17, Android SDK 35 y Gradle 8.9 instalado. Ejecutar:
 ```sh
 gradle :core:test :app:lintDebug :app:assembleDebug
 ```
-No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas como base de desarrollo, no como certificación de Play. Consulta docs/STATUS.md.
+La edición básica no depende de AICore. Para experimentar con Gemini Nano, usar `gradle -PenableNano=true :app:assembleDebug` (SDK beta, compatibilidad de compilación pendiente). No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas como base de desarrollo, no como certificación de Play. Consulta docs/STATUS.md.
 
 ## Uso
 1. Elige idioma del interlocutor, idioma personal y destinos opcionales.

@@ -3,7 +3,10 @@ plugins {
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Experimental Nano SDK is isolated from the default build.
+val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 android {
+    sourceSets["main"].java.srcDir(if (enableNano) "src/nano/kotlin" else "src/noNano/kotlin")
     namespace = "com.callinterpreter"
     compileSdk = 35
     defaultConfig {
@@ -22,6 +25,7 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    if (enableNano) implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
