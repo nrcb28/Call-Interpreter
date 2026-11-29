@@ -84,7 +84,7 @@ class VoipLabActivity:ComponentActivity() {
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
                     if(s.connected) Text(if(s.muted)"Envío silenciado; usa la notificación para reactivar." else "Envío activo; usa la notificación para silenciar.")
-                    Button(onClick={stopService(Intent(this,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth()){Text("Colgar y borrar")}
+                    Button(onClick={VoipServiceStore.cancelPending();stopService(Intent(this,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth()){Text("Colgar y borrar")}
                 }
                 Text(s.status,style=MaterialTheme.typography.titleMedium)
                 Text(s.interpreter);if(notice.isNotEmpty())Text(notice)

@@ -243,7 +243,7 @@ class VoipController(private val context:Context):AutoCloseable {
                                 update(s){st->st.copy(turns=st.turns.map{if(it.id==turn.id)it.copy(translation=translated?:"Traducción no disponible.") else it})}
                                 if(state.value.turns.lastOrNull()?.id==turn.id){
                                     val replies=mutableListOf<Reply>()
-                                    for((intent,english) in ContextualReplies.english(translated?:turn.original,Tone.NEUTRAL)){
+                                    for((intent,english) in ContextualReplies.english(listOfNotNull(turn.original,translated).joinToString("\n"),Tone.NEUTRAL)){
                                         try{
                                             val foreign=withTimeoutOrNull(2000){translator.translate(english,"en",s.remoteLang)}?:continue
                                             val native=withTimeoutOrNull(2000){translator.translate(english,"en",s.nativeLang)}?:continue

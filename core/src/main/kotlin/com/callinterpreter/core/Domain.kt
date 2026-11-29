@@ -44,9 +44,21 @@ object Templates {
 }
 object LinguisticRisk {
     private val digits = Regex("\\p{Nd}+")
-    fun flags(original:String, translated:String):Set<String> =
-        if (digits.findAll(original).map { it.value }.toList() != digits.findAll(translated).map { it.value }.toList())
-            setOf("NUMBER_MISMATCH") else emptySet()
+    private val negatives=mapOf(
+        "en" to Regex("(?iu)\\b(no|not|never|cannot|neither|none|without)\\b|n['’]t\\b"),
+        "es" to Regex("(?iu)\\b(no|nunca|jam[aá]s|ning[uú]n[oa]?|sin|tampoco)\\b"),
+        "fr" to Regex("(?iu)\\b(ne|pas|jamais|aucun[e]?|sans)\\b|n['’]"),
+        "de" to Regex("(?iu)\\b(nicht|kein(?:e|en|em|er|es)?|nie|ohne)\\b"),
+        "it" to Regex("(?iu)\\b(non|mai|nessun[oa]?|senza)\\b"),
+        "pt" to Regex("(?iu)\\b(n[aã]o|nunca|jamais|nenhum[a]?|sem)\\b")
+    )
+    fun flags(original:String,translated:String,from:String?=null,to:String?=null):Set<String> = buildSet {
+        if(digits.findAll(original).map{it.value}.toList()!=digits.findAll(translated).map{it.value}.toList())
+            add("NUMBER_MISMATCH")
+        val source=negatives[from];val target=negatives[to]
+        if(source!=null && target!=null && source.containsMatchIn(original)!=target.containsMatchIn(translated))
+            add("POSSIBLE_NEGATION_MISMATCH")
+    }
 }
 data class RevisionKey(val session:String,val turn:Long,val revision:Int,val epoch:Long)
 class RevisionGate {

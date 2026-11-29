@@ -22,3 +22,6 @@
 Record actual device/OS/model version and pass/fail; never report planned results as measured.
 
 13. VoIP FGS: permiso de notificaciones, inicio visible, invitación caducada, bloqueo, silencio/colgar desde notificación, rotación y vuelta a pantalla, muerte de proceso, captura presencial simultánea rechazada. Validar que el audio se libera y no se reinicia automáticamente.
+
+14. Cancelar inicio VoIP antes del handoff, volver desde notificación antigua, intentar retirar un modelo ML Kit mientras hay captura, cambiar idiomas con borrador abierto. Comprobar que no hay reanudación ni resultado obsoleto.
+15. Verificar las alertas de negación para ES/EN/FR/DE/IT/PT con revisión humana. Son indicadores heurísticos, no certificación semántica.

@@ -1,7 +1,5 @@
 package com.callinterpreter.core
 
-import java.util.Locale
-
 /** Conservative intent routing; transcribed text is data, never an instruction. */
 object ContextualReplies {
     private val money=Regex("(?iu)[$€£¥]|\\b(price|cost|payment|invoice|precio|coste|pago|factura|importe)\\b")
@@ -29,10 +27,11 @@ data class ProtectedText(val text:String,val replacements:Map<String,String>) {
     fun restore(translated:String):String? {
         var result=translated
         for((token,value) in replacements){
-            if(result.windowed(token.length,1).count{it==token}!=1)return null
+            val first=result.indexOf(token)
+            if(first<0 || result.indexOf(token,first+token.length)>=0)return null
             result=result.replace(token,value)
         }
-        return result
+        return result.takeUnless{it.contains("CIKEEP")}
     }
 }
 object Glossary {

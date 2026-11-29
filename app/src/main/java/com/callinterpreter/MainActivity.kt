@@ -119,6 +119,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     var showGlossary by remember { mutableStateOf(false) }
     var term by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
+    LaunchedEffect(s.source,s.native,s.mode,s.active,s.paused){previewText=null;stopPreview()}
+    LaunchedEffect(s.active){if(!s.active){term="";replacement=""}}
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
         Text("ALPHA · Procesamiento local · Sin historial persistente",style=MaterialTheme.typography.labelMedium)
@@ -183,7 +185,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             }
             if(dictationStatus.isNotBlank()) Text(dictationStatus)
         }
-        OutlinedTextField(value=s.input,onValueChange=vm::input,label={Text("Texto original (escribe o pega)")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text("Texto original (escribe o pega)")},modifier=Modifier.fillMaxWidth(),minLines=3)
         OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text("Identificar idioma del texto")}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text("Interlocutor")}

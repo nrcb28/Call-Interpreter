@@ -51,8 +51,8 @@ class VoipSessionService:Service() {
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         val id=intent?.getStringExtra(OWNER)
         when(intent?.action){
-            STOP->{if(id!=null && id==owner)finish("Llamada detenida; contenido eliminado.");return START_NOT_STICKY}
-            MUTE->{if(id!=null && id==owner)controller?.toggleMute();return START_NOT_STICKY}
+            STOP->{if(id!=null && id==owner)finish("Llamada detenida; contenido eliminado.") else if(owner==null)stopSelf();return START_NOT_STICKY}
+            MUTE->{if(id!=null && id==owner)controller?.toggleMute() else if(owner==null)stopSelf();return START_NOT_STICKY}
             START->Unit
             else->{if(owner==null)stopSelf();return START_NOT_STICKY}
         }

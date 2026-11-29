@@ -30,6 +30,11 @@ object VoipServiceStore {
         pending=null
         return start.takeIf{SystemClock.elapsedRealtime()<it.expiresAt}
     }
+    @Synchronized internal fun cancelPending():Boolean {
+        val request=pending?:return false
+        finish(request.owner,"Inicio cancelado; contenido eliminado.")
+        return true
+    }
     @Synchronized internal fun publish(id:String,state:VoipState){if(owner==id)mutable.value=state}
     @Synchronized internal fun finish(id:String,status:String){
         if(owner!=id)return

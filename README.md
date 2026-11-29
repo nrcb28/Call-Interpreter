@@ -15,14 +15,14 @@ Implementación incremental de la especificación v6.0 (29/11/2026). **No es una
 - Dictado breve exclusivamente con el reconocedor local de Android 12+ cuando esté disponible, en modo presencial.
 - TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
 - Laboratorio Voice Twin para PC: alta explícita de voz propia, perfil cifrado y previsualización OpenVoice V2/MeloTTS en seis idiomas candidatos. Requiere modelos externos; sin integración Android/VoIP ni verificación física.
-- Reglas de capacidad, revisiones, alertas numéricas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
+- Reglas de capacidad, revisiones, alertas numéricas y de negación heurísticas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
 
 ## Compilación
 Android Studio con JDK 17, Android SDK 35 y Gradle 8.9 instalado. Ejecutar:
 ```sh
 gradle :core:test :app:lintDebug :app:assembleDebug
 ```
-La edición básica no depende de AICore. Para experimentar con Gemini Nano, usar `gradle -PenableNano=true :app:assembleDebug` (SDK beta, compatibilidad de compilación pendiente). No hay APK firmado ni resultados de pruebas físicas todavía. Versiones fijadas como base de desarrollo, no como certificación de Play. Consulta docs/STATUS.md.
+La edición básica no depende de AICore. Para experimentar con Gemini Nano, usar `gradle -PenableNano=true :app:assembleDebug` (SDK beta, compatibilidad de compilación pendiente). La compilación completa de Android y las pruebas físicas siguen pendientes; no hay APK de release firmado. Versiones fijadas como base de desarrollo, no como certificación de Play. Consulta docs/STATUS.md.
 
 ## Uso
 1. Elige idioma del interlocutor, idioma personal y destinos opcionales.

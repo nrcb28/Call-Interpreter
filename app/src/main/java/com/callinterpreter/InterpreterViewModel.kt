@@ -93,7 +93,9 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         state=state.copy(models=result,message="Estado de los modelos actualizado.")
     }
     fun prepare(tags:List<String>,wifi:Boolean) {
-        if(state.active) return
+        if(state.active || LiveStore.state.value.session!=null || VoipServiceStore.isActive()) {
+            state=state.copy(message="Finaliza la sesión de audio antes de modificar modelos.");return
+        }
         launchTask {
             for(tag in tags.distinct()) {
                 state=state.copy(message="Preparando paquete: "+tag)
@@ -147,7 +149,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
                     }
                     if(result==null)continue
                     outputs[target]=result
-                    flags+=LinguisticRisk.flags(original,result)
+                    flags+=LinguisticRisk.flags(original,result,from,target)
                 } catch(e:CancellationException) { throw e }
                 catch(e:Exception) { flags.add("MODEL_UNAVAILABLE:"+target) }
             }
@@ -158,7 +160,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
                 message=if(outputs.isEmpty()) "No hay traducción disponible; el original se conserva." else "Turno procesado localmente.")
             if(speaker==Speaker.REMOTE) {
                 val replies=mutableListOf<Reply>()
-                for((intent,english) in ContextualReplies.english(outputs[snapshot.native]?:original,snapshot.tone)) {
+                for((intent,english) in ContextualReplies.english(listOfNotNull(original,outputs[snapshot.native]).joinToString("\n"),snapshot.tone)) {
                     try {
                         val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.source)}?:continue
                         val native=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.native)}?:continue
