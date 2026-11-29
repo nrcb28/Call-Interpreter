@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     kotlin("android")
@@ -8,7 +10,15 @@ val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orE
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
 val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(false).get()
+val enablePocket = providers.gradleProperty("enablePocket").map { it == "true" }.orElse(false).get()
+val sherpaAar = file("libs/sherpa-onnx-2.0.3.aar")
+if (enablePocket) {
+    require(sherpaAar.isFile) { "Obtain the verified sherpa-onnx 2.0.3 AAR; see docs/POCKET.md" }
+    val sha = MessageDigest.getInstance("SHA-256").digest(sherpaAar.readBytes()).joinToString("") { "%02x".format(it) }
+    require(sha == "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50") { "Sherpa AAR SHA-256 mismatch" }
+}
 android {
+    sourceSets["main"].java.srcDir(if (enablePocket) "src/pocket/kotlin" else "src/noPocket/kotlin")
     sourceSets["main"].java.srcDir(if (enableWebRtc) "src/webrtc/kotlin" else "src/noWebrtc/kotlin")
     sourceSets["main"].java.srcDir(if (enableTelecom) "src/telecom/kotlin" else "src/noTelecom/kotlin")
     sourceSets["main"].java.srcDir(if (enableWhisper) "src/whisper/kotlin" else "src/noWhisper/kotlin")
@@ -41,6 +51,7 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    if (enablePocket) implementation(files(sherpaAar))
     if (enableWebRtc) implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.core:core-ktx:1.15.0")
     if (enableTelecom) implementation("androidx.core:core-telecom:1.0.0")

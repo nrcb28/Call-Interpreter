@@ -5,3 +5,7 @@ local.properties
 *.jks
 *.keystore
 *.iml
+
+app/libs/*.aar
+*.onnx
+*.profile

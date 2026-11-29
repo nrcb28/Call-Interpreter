@@ -58,3 +58,5 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 
 - UI: recursos para 44 controles principales ES/EN/FR/DE/IT/PT según configuración del sistema. No es localización integral; textos avanzados permanecen en español. Revisión humana y accesibilidad pendientes.
 - Release 0.3.0-alpha: compilación básica y cuatro integraciones opcionales separadas; no se ha verificado el APK, Android SDK/NDK ni los modelos físicos.
+
+- Native own-voice enrollment and preview: optional PocketTTS English model via verified sherpa-onnx AAR; visible own-voice capture, encrypted PCM reference with device credential, bounded model ZIP, local synthesis. Experimental, no validated build/model/device.
