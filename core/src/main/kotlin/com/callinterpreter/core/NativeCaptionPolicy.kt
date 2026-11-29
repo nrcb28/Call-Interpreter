@@ -10,8 +10,16 @@ object NativeCaptionPolicy {
     internal fun allowedId(id: String?) = id != null && id.startsWith(PACKAGE + ":id/") &&
         id.substringAfter(":id/") in names
 
-    fun candidate(pkg:String?,id:String?,textView:Boolean,visible:Boolean,editable:Boolean,password:Boolean,sensitive:Boolean):Boolean =
-        pkg==PACKAGE && allowedId(id) && textView && visible && !editable && !password && !sensitive
+    internal fun validWindow(id: Int) = id in 0 until Int.MAX_VALUE
+
+    fun candidate(
+        pkg: String?, id: String?, eventWindowId: Int, nodeWindowId: Int,
+        textView: Boolean, visible: Boolean, editable: Boolean, password: Boolean, sensitive: Boolean
+    ): NativeCaptionCandidate? {
+        if (pkg != PACKAGE || id == null || !allowedId(id) || !validWindow(eventWindowId) ||
+            eventWindowId != nodeWindowId || !textView || !visible || editable || password || sensitive) return null
+        return NativeCaptionCandidate(nodeWindowId, id)
+    }
     fun clean(value:CharSequence?):String? {
         if(value==null||value.length !in 1..1000)return null
         return value.toString().trim().takeIf{it.isNotBlank()&&it.none{c->c.isISOControl()&&c!='\n'&&c!='\t'}}

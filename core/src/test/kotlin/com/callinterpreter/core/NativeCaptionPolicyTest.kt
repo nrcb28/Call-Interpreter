@@ -4,14 +4,17 @@ class NativeCaptionPolicyTest {
     private val pkg=NativeCaptionPolicy.PACKAGE
     @Test fun gate(){
         val id=pkg+":id/live_caption_text"
-        assertTrue(NativeCaptionPolicy.candidate(pkg,id,true,true,false,false,false))
-        assertFalse(NativeCaptionPolicy.candidate("com.android.systemui",id,true,true,false,false,false))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,pkg+":id/notification_text",true,true,false,false,false))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,null,true,true,false,false,false))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,id,true,true,true,false,false))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,id,true,true,false,true,false))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,id,true,true,false,false,true))
-        assertFalse(NativeCaptionPolicy.candidate(pkg,id,true,false,false,false,false))
+        assertEquals(NativeCaptionCandidate(10, id), NativeCaptionPolicy.candidate(pkg,id,10,10,true,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate("com.android.systemui",id,10,10,true,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,pkg+":id/notification_text",10,10,true,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,null,10,10,true,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,10,true,true,true,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,10,true,true,false,true,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,10,true,true,false,false,true))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,10,true,false,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,10,false,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,10,11,true,true,false,false,false))
+        assertNull(NativeCaptionPolicy.candidate(pkg,id,-1,-1,true,true,false,false,false))
     }
     @Test fun boundedText(){
         assertNull(NativeCaptionPolicy.clean(" "))

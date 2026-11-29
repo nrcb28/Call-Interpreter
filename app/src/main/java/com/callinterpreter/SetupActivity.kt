@@ -137,7 +137,7 @@ class SetupActivity:ComponentActivity(){
                                 listOf(native,source).distinct().forEach{tag->
                                     Text(Languages.all.first{it.tag==tag}.name+" · "+when(s.models[tag]){true->"Preparado";false->"Sin modelo";null->"Sin comprobar"})
                                 }
-                                OutlinedButton(onClick={vm.refreshModels()},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Comprobar paquetes locales")}
+                                OutlinedButton(onClick={vm.refreshModels(listOf(native,source))},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Comprobar paquetes locales")}
                                 if(!BuildConfig.STRICT_OFFLINE){
                                     Row{Checkbox(wifi,{wifi=it},enabled=!s.busy);Text("Solo Wi-Fi",modifier=Modifier.padding(top=10.dp))}
                                     Button(onClick={vm.prepare(listOf(native,source),wifi)},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Preparar traducción local")}
@@ -165,7 +165,12 @@ class SetupActivity:ComponentActivity(){
                         }
                     }
                 }
-                if(s.busy)Text("Termina la operación de modelos antes de continuar. Una descarga solicitada puede finalizar aunque cierres la app.",style=MaterialTheme.typography.bodySmall)
+                if (s.busy) {
+                    Text("Una descarga gestionada por Android puede continuar después de cancelar la espera.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = vm::cancelWork, modifier = Modifier.fillMaxWidth()) {
+                        Text("Cancelar la espera")
+                    }
+                }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     if(page>0)OutlinedButton(onClick={page--},enabled=!s.busy,modifier=Modifier.weight(1f)){Text("Atrás")}
                     Button(onClick={if(page<3)page++ else complete(true,source,native,tone,asr,large)},enabled=!s.busy&&source!=native,modifier=Modifier.weight(1f)){Text(if(page<3)"Continuar" else "Finalizar")}

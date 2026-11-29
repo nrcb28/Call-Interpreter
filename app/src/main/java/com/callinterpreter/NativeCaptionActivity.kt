@@ -24,6 +24,7 @@ import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.ContextualReplies
+import com.callinterpreter.core.NativeCaptionCandidate
+import com.callinterpreter.core.NativeCaptionSample
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +72,19 @@ class NativeCaptionActivity:ComponentActivity(){
     private var mini by mutableStateOf(false)
     private var notice by mutableStateOf("")
     private var registered=false
+    private var removeModeListener: (() -> Unit)? = null
+
+    @RequiresApi(31)
+    private fun observeCallMode(audio: AudioManager): () -> Unit {
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            // Stop on a transition away from call mode even between polling ticks.
+            if (!isDestroyed && mode != AudioManager.MODE_IN_CALL) {
+                NativeCaptionSession.valid(inCall = false, locked = false)
+            }
+        }
+        audio.addOnModeChangedListener(mainExecutor, listener)
+        return { audio.removeOnModeChangedListener(listener) }
+    }
     private var modelCheckRevision by mutableIntStateOf(0)
     override fun onResume(){super.onResume();modelCheckRevision++}
     private val screenOff=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){NativeCaptionSession.stop("Pantalla apagada.");finish()}}
@@ -120,6 +136,10 @@ class NativeCaptionActivity:ComponentActivity(){
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         registered=true
+        if (Build.VERSION.SDK_INT >= 31) {
+            val audio = getSystemService(AudioManager::class.java)
+            if (audio != null) removeModeListener = runCatching { observeCallMode(audio) }.getOrNull()
+        }
         setContent{InterpreterTheme{
             val s by NativeCaptionSession.state.collectAsState()
             val prefs=remember(modelCheckRevision){PreferenceStore(this@NativeCaptionActivity).load()}
@@ -127,9 +147,9 @@ class NativeCaptionActivity:ComponentActivity(){
             var target by remember(prefs.native){mutableStateOf(prefs.native)}
             var consent by remember(modelCheckRevision, s.epoch){mutableStateOf(false)}
             var verified by remember(s.epoch){mutableStateOf(false)}
-            var chosen by remember(s.epoch){mutableStateOf("")}
+            var chosen by remember(s.epoch){mutableStateOf<NativeCaptionCandidate?>(null)}
             var inCall by remember{mutableStateOf(false)}
-            var remaining by remember{mutableLongStateOf(0)}
+            var now by remember{mutableLongStateOf(SystemClock.elapsedRealtime())}
             var modelsReady by remember(source,target){mutableStateOf<Boolean?>(null)}
             LaunchedEffect(source,target,s.phase,modelCheckRevision){
                 if(s.phase==0){
@@ -139,9 +159,11 @@ class NativeCaptionActivity:ComponentActivity(){
                 }
             }
             val revision = s.revision
-            var translated by remember(s.epoch) { mutableStateOf<Pair<Long, String?>?>(null) }
-            var replies by remember(s.epoch) {
-                mutableStateOf<Pair<Long, List<Pair<String, String>>>?>(null)
+            val generation = s.captionGeneration
+            var translated by remember(s.epoch, generation) { mutableStateOf<Pair<NativeCaptionSample, String>?>(null) }
+            var failedRevision by remember(s.epoch, generation) { mutableLongStateOf(0L) }
+            var replies by remember(s.epoch, generation) {
+                mutableStateOf<Pair<List<String>, List<Pair<String, String>>>?>(null)
             }
             var reply by remember(s.epoch, mini) { mutableStateOf("") }
             var replyRequest by remember(s.epoch, mini) { mutableStateOf<String?>(null) }
@@ -149,44 +171,66 @@ class NativeCaptionActivity:ComponentActivity(){
             var replyFailed by remember(s.epoch, mini) { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 while (isActive) {
-                    inCall = callActive() && !locked()
-                    NativeCaptionSession.valid(inCall, locked())
-                    remaining = (NativeCaptionSession.state.value.expires - SystemClock.elapsedRealtime())
-                        .coerceAtLeast(0L)
+                    val deviceLocked = locked()
+                    inCall = callActive() && !deviceLocked
+                    NativeCaptionSession.valid(inCall, deviceLocked)
+                    now = SystemClock.elapsedRealtime()
                     delay(250)
                 }
             }
-            // Each worker processes one snapshot at a time. StateFlow conflates incoming revisions.
-            // Publication rechecks the platform and the latest epoch/revision after every SDK await.
             val epoch = s.epoch
-            LaunchedEffect(epoch, source, target) {
+            LaunchedEffect(epoch, generation, source, target) {
                 if (s.phase != 2) return@LaunchedEffect
                 val engine = LocalTranslation()
-                NativeCaptionSession.state.map { it.revision to it.caption }.distinctUntilChanged()
-                    .collect { (currentRevision, text) ->
-                        if (text.isEmpty()) { translated = null; return@collect }
-                        if (!captionCurrent(epoch, currentRevision)) return@collect
-                        val result = localResult { engine.translate(text, source, target) }
-                        if (captionCurrent(epoch, currentRevision)) {
-                            translated = currentRevision to result
+                // One inference at a time. A fresh completed result can be shown with its own original
+                // even if a newer revision is waiting. A clear, call end or timeout invalidates it.
+                NativeCaptionSession.state.map { NativeCaptionSample.from(it) }.distinctUntilChanged()
+                    .collect { sample ->
+                        if (sample == null || !sessionCurrent(epoch) ||
+                            !sample.canDisplayIn(NativeCaptionSession.state.value, SystemClock.elapsedRealtime())) {
+                            return@collect
                         }
+                        val result = localResult { engine.translate(sample.text, source, target) }
+                        if (!sessionCurrent(epoch) ||
+                            !sample.canDisplayIn(NativeCaptionSession.state.value, SystemClock.elapsedRealtime())) {
+                            return@collect
+                        }
+                        if (result == null) failedRevision = sample.revision
+                        else translated = sample to result
                     }
             }
-            LaunchedEffect(epoch, source, target, prefs.tone, mini) {
+            val templatePhrases = if (source == "en" && !mini && s.caption.isNotEmpty())
+                ContextualReplies.english(s.caption, prefs.tone).map { it.second }
+            else emptyList()
+            LaunchedEffect(epoch, generation, source, target, prefs.tone, mini) {
                 if (s.phase != 2 || source != "en" || mini) return@LaunchedEffect
                 val engine = LocalTranslation()
-                NativeCaptionSession.state.map { it.revision to it.caption }.distinctUntilChanged()
-                    .collect { (currentRevision, text) ->
-                        if (text.isEmpty()) { replies = null; return@collect }
-                        if (!captionCurrent(epoch, currentRevision)) return@collect
-                        val drafts = mutableListOf<Pair<String, String>>()
-                        for ((_, phrase) in ContextualReplies.english(text, prefs.tone)) {
-                            if (!captionCurrent(epoch, currentRevision)) return@collect
-                            val localized = localResult { engine.translate(phrase, source, target) }
-                            if (localized != null) drafts.add(phrase to localized)
-                        }
-                        if (captionCurrent(epoch, currentRevision)) replies = currentRevision to drafts
+                val localizedTemplates = mutableMapOf<String, String>()
+                NativeCaptionSession.state.map { state ->
+                    if (state.caption.isEmpty() || state.epoch != epoch ||
+                        state.captionGeneration != generation) emptyList()
+                    else ContextualReplies.english(state.caption, prefs.tone).map { it.second }
+                }.distinctUntilChanged().collect { phrases ->
+                    if (phrases.isEmpty()) {
+                        replies = null
+                        return@collect
                     }
+                    val drafts = mutableListOf<Pair<String, String>>()
+                    for (phrase in phrases) {
+                        if (!sessionCurrent(epoch) ||
+                            NativeCaptionSession.state.value.captionGeneration != generation) return@collect
+                        val localized = localizedTemplates[phrase]
+                            ?: localResult { engine.translate(phrase, source, target) }
+                        if (localized != null) {
+                            localizedTemplates[phrase] = localized
+                            drafts.add(phrase to localized)
+                            if (sessionCurrent(epoch) &&
+                                NativeCaptionSession.state.value.captionGeneration == generation) {
+                                replies = phrases to drafts.toList()
+                            }
+                        }
+                    }
+                }
             }
             val requestedReply = replyRequest
             LaunchedEffect(epoch, requestedReply, mini) {
@@ -217,12 +261,17 @@ class NativeCaptionActivity:ComponentActivity(){
                         Button(onClick={if(callActive() && !locked()) NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
                     }
                     if(s.phase==1){
-                        Text("La búsqueda solo comprueba identificadores de vistas; no lee el texto. Haz que el interlocutor diga una frase de prueba sin información privada.")
+                        Text("Durante la búsqueda la app solo utiliza los identificadores que entrega Android. Pide una frase de prueba sin información privada.")
                         if(s.candidates.isEmpty())Text("No hay vistas compatibles todavía. Si no aparece ninguna, no se puede usar este adaptador.")
-                        s.candidates.forEach{id->Row{RadioButton(chosen==id,{chosen=id;verified=false});Text(id)}}
-                        if(chosen.isNotBlank()){
+                        s.candidates.forEach { candidate ->
+                            Row {
+                                RadioButton(chosen == candidate, { chosen = candidate; verified = false })
+                                Text("${candidate.viewId} · ventana ${candidate.windowId}")
+                            }
+                        }
+                        chosen?.let { candidate ->
                             Row{Checkbox(verified,{verified=it});Text("Autorizo leer únicamente esta vista durante esta llamada de prueba.")}
-                            Button(onClick={if(sessionCurrent(epoch)) NativeCaptionSession.arm(chosen)},enabled=verified){Text("Probar traducción automática (10 min)")}
+                            Button(onClick={if(sessionCurrent(epoch)) NativeCaptionSession.arm(candidate)},enabled=verified){Text("Probar traducción automática (10 min)")}
                         }
                     }
                     if(s.phase==0) TextButton(onClick={
@@ -231,30 +280,43 @@ class NativeCaptionActivity:ComponentActivity(){
                         finish()
                     }) { Text("Abrir traductor manual") }
                     if(s.phase!=0){
-                        if(s.phase==2 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
-                            OutlinedButton(onClick=::enterCaptionPip){Text("Abrir PiP para ver la llamada")}
+                        if (s.phase == 2) {
+                            Text("Si cambias de llamada, detén la sesión y vuelve a autorizarla. Android puede mantener el mismo modo durante el cambio.")
+                            if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                                OutlinedButton(onClick=::enterCaptionPip) { Text("Abrir PiP para ver subtítulos") }
+                                Text("Usa pantalla dividida para redactar respuestas. Abrir PiP borra el borrador y ampliarlo o cerrarlo termina la sesión.")
+                            }
+                        }
                         Button(onClick={NativeCaptionSession.stop();notice=""},modifier=Modifier.fillMaxWidth()){Text("Detener y borrar")}
                     }
                     if(notice.isNotBlank())Text(notice)
                 }
                 Text(s.status,style=MaterialTheme.typography.labelMedium)
-                if (s.phase != 0 && !mini) Text("Tiempo restante: " + ((remaining + 999) / 1000) + " s")
+                if (s.phase != 0 && !mini) {
+                    val seconds = ((s.expires - now).coerceAtLeast(0L) + 999) / 1000
+                    Text("Tiempo restante de esta fase · $seconds s")
+                }
                 if (s.phase == 2) {
-                    val currentTranslation = translated?.takeIf { it.first == revision && s.caption.isNotEmpty() }
-                    val currentReplies = replies?.takeIf { it.first == revision && s.caption.isNotEmpty() }
+                    val currentTranslation = translated?.takeIf { it.first.canDisplayIn(s, maxOf(now, s.observedAt)) }
+                    val updatesPending = currentTranslation != null && currentTranslation.first.revision < revision
+                    val currentReplies = replies?.takeIf { it.first == templatePhrases }
                         ?.second.orEmpty()
-                    if (!mini && s.caption.isNotBlank()) {
+                    val original = currentTranslation?.first?.text ?: s.caption
+                    if (!mini && original.isNotBlank()) {
                         Text("Original · subtítulo provisional", style = MaterialTheme.typography.labelLarge)
-                        Text(s.caption)
+                        Text(original)
                     }
-                    if (!mini) {
-                        Text("Revisiones de subtítulo recibidas: " + revision, style = MaterialTheme.typography.labelMedium)
-                        Text("Traducción local", style = MaterialTheme.typography.labelLarge)
+                    if (!mini) Text("Revisiones de subtítulo recibidas · $revision", style = MaterialTheme.typography.labelMedium)
+                    if (!mini || updatesPending) {
+                        Text(
+                            if (updatesPending) "Última traducción disponible" else "Traducción local",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                     Text(
                         currentTranslation?.second ?: when {
                             s.caption.isEmpty() -> "Esperando subtítulos…"
-                            currentTranslation != null -> "No se pudo traducir. Comprueba los paquetes locales."
+                            failedRevision == revision -> "No se pudo traducir. Comprueba los paquetes locales."
                             else -> "Traduciendo…"
                         },
                         style = if (prefs.largeCaptions && !mini) MaterialTheme.typography.headlineSmall
@@ -312,5 +374,10 @@ class NativeCaptionActivity:ComponentActivity(){
         mini=isInPictureInPictureMode
     }
     override fun onStop(){if(!isInPictureInPictureMode)NativeCaptionSession.stop();super.onStop()}
-    override fun onDestroy(){if(registered)runCatching{unregisterReceiver(screenOff)};NativeCaptionSession.stop();super.onDestroy()}
+    override fun onDestroy() {
+        removeModeListener?.let { runCatching(it) }
+        if (registered) runCatching { unregisterReceiver(screenOff) }
+        NativeCaptionSession.stop()
+        super.onDestroy()
+    }
 }

@@ -1,6 +1,7 @@
 package com.callinterpreter
 
 import android.os.SystemClock
+import com.callinterpreter.core.NativeCaptionCandidate
 import com.callinterpreter.core.NativeCaptionLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,13 +10,26 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object NativeCaptionSession {
     private val lifecycle=NativeCaptionLifecycle(SystemClock::elapsedRealtime)
     private val mutable=MutableStateFlow(lifecycle.state)
+    private var phaseStartedUptime = 0L
     val state=mutable.asStateFlow()
-    private fun update(action:()->Unit){action();mutable.value=lifecycle.state}
+    private fun update(action: () -> Unit) {
+        val previousEpoch = lifecycle.state.epoch
+        action()
+        val current = lifecycle.state
+        if (current.phase != 0 && current.epoch != previousEpoch) {
+            phaseStartedUptime = SystemClock.uptimeMillis()
+        }
+        mutable.value = current
+    }
+    // AccessibilityEvent.eventTime uses uptime, unlike the elapsed-realtime session deadlines.
+    fun isEventFromCurrentPhase(eventUptime: Long) = eventUptime >= phaseStartedUptime
+
     fun connected(value:Boolean)=update{lifecycle.connected(value)}
     fun probe()=update{lifecycle.probe()}
-    fun candidate(id:String)=update{lifecycle.candidate(id)}
-    fun arm(id:String)=update{lifecycle.arm(id)}
-    fun accept(id:String,text:String)=update{lifecycle.accept(id,text)}
+    fun candidate(candidate: NativeCaptionCandidate) = update { lifecycle.candidate(candidate) }
+    fun arm(candidate: NativeCaptionCandidate) = update { lifecycle.arm(candidate) }
+    fun accept(candidate: NativeCaptionCandidate, readText: () -> CharSequence?) =
+        update { lifecycle.accept(candidate, readText) }
     fun valid(inCall:Boolean,locked:Boolean):Boolean{
         val valid=lifecycle.valid(inCall,locked)
         mutable.value=lifecycle.state

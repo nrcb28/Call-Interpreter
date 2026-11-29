@@ -20,18 +20,23 @@ class NativeCaptionService:AccessibilityService(){
             (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked ||
                 !(getSystemService(POWER_SERVICE) as PowerManager).isInteractive))return
         if(event.packageName?.toString()!=NativeCaptionPolicy.PACKAGE||event.isPassword||
-            (event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
-                event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))return
+            !NativeCaptionSession.isEventFromCurrentPhase(event.eventTime))return
+        val textChanged = event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                (event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0)
+        if (!textChanged) return
         if(Build.VERSION.SDK_INT>=34&&event.isAccessibilityDataSensitive)return
-        val node=event.source?:return
+        // The platform may include text in events and source nodes. Do not use it in the probe.
+        // Request only the source node on API 33+, without prefetching related nodes.
+        val node = (if (Build.VERSION.SDK_INT >= 33) event.getSource(0) else event.source) ?: return
         try{
-            val id=node.viewIdResourceName
-            if(!NativeCaptionPolicy.candidate(node.packageName?.toString(),id,node.className?.toString()=="android.widget.TextView",
-                    node.isVisibleToUser,node.isEditable,node.isPassword,Build.VERSION.SDK_INT>=34&&node.isAccessibilityDataSensitive))return
-            if(id==null)return
-            if(s.phase==1){NativeCaptionSession.candidate(id);return}
-            if(s.selected!=id)return
-            NativeCaptionPolicy.clean(node.text)?.let{NativeCaptionSession.accept(id,it)}
+            val candidate = NativeCaptionPolicy.candidate(
+                node.packageName?.toString(), node.viewIdResourceName, event.windowId, node.windowId,
+                node.className?.toString() == "android.widget.TextView", node.isVisibleToUser,
+                node.isEditable, node.isPassword, Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive
+            ) ?: return
+            if (s.phase == 1) NativeCaptionSession.candidate(candidate)
+            else NativeCaptionSession.accept(candidate) { node.text }
         }finally{
             @Suppress("DEPRECATION")
             node.recycle()

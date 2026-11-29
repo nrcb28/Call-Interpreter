@@ -94,3 +94,7 @@ Extracted a clock-injected session lifecycle with JVM tests for strict phase pro
 ## 0.6.10 — local captions and editable call replies
 
 The experimental native caption adapter displays only the current translation, clears stale captions, and offers editable local replies with manual copy. Prepare the selected language pair from the call screen. Full includes the optional local engines and app-to-app call tools. Ordinary Google Phone call translation on Nothing Phone (1) still requires physical verification. See [build evidence and the Nothing test procedure](docs/QA_NATIVE_CAPTION.md).
+
+## 0.6.11 — continuous captions and recovery fixes
+
+The native-caption screen keeps fresh completed translations paired with their original text while newer revisions arrive. It clears expired captions, reports when the probe receives no text, and scopes consent to the confirmed view and window. The manual translator preserves in-progress text on rotation, the floating preview marks long translations as excerpts, and model preparation can be cancelled. SIM call support on Nothing Phone (1) requires physical validation. See [device checks and test scope](docs/QA_NATIVE_CAPTION.md#0611-alpha).

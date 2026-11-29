@@ -27,6 +27,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     private val preferences=PreferenceStore(app)
     private val defaults=preferences.load()
     var state by mutableStateOf(ScreenState(source=defaults.source,native=defaults.native,tone=defaults.tone)); private set
+    internal var pendingSharedText by mutableStateOf<String?>(null)
     fun savePreferences(asr:AsrChoice,large:Boolean){preferences.save(UserPreferences(state.source,state.native,state.tone,asr,large));state=state.copy(message="Preferencias locales guardadas; no se guarda conversación.")}
     fun resetPreferences(){preferences.clear();if(!state.active){setSource("en");setNative("es");setTone(Tone.NEUTRAL)}}
     internal fun preferences()=preferences.load()
@@ -85,7 +86,11 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         invalidate(); state=state.copy(extra=if(tag in old) old-tag else old+tag)
     }
     fun setTone(tone:Tone) { invalidate(); state=state.copy(tone=tone) }
-    fun setMode(mode:Mode) { end(); state=state.copy(mode=mode) }
+    fun setMode(mode:Mode) {
+        if (state.mode == mode) return
+        end()
+        state = state.copy(mode = mode)
+    }
     fun input(value:String) { invalidate(); state=state.copy(input=value.take(4000)) }
     fun start(authorized:Boolean) {
         if(!authorized || !Capabilities.current(state.mode).manualText) return
@@ -104,10 +109,18 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             finally { if(isActive) state=state.copy(busy=false) }
         }
     }
-    fun refreshModels()=launchTask {
-        val result=mutableMapOf<String,Boolean>()
-        for(lang in Languages.all) result[lang.tag]=engine.ready(lang.tag)
-        state=state.copy(models=result,message="Estado de los modelos actualizado.")
+    fun refreshModels(tags: List<String> = Languages.all.map { it.tag }) = launchTask {
+        val requested = tags.distinct()
+        val result = mutableMapOf<String, Boolean>()
+        val completed = withTimeoutOrNull(15_000L) {
+            for (tag in requested) result[tag] = engine.ready(tag)
+            true
+        } == true
+        state = state.copy(models = (state.models - requested.toSet()) + result, message = if (completed) {
+            "Estado de los modelos actualizado."
+        } else {
+            "Se agotó el tiempo para comprobar los modelos. Los paquetes pendientes siguen sin comprobar."
+        })
     }
     fun prepare(tags:List<String>,wifi:Boolean) {
         if(!BuildConfig.MLKIT_INCLUDED){state=state.copy(message="Edición de recuperación: sin descarga de modelos ML Kit.");return}
@@ -117,13 +130,23 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         }
         launchTask {
             if(!LiveStore.beginImport()){state=state.copy(message="Hay una sesión o gestión de modelos activa.");return@launchTask}
-            try{for(tag in tags.distinct()) {
-                state=state.copy(message="Preparando paquete: "+tag)
-                engine.download(tag,wifi)
-                state=state.copy(models=state.models+(tag to engine.ready(tag)))
+            try {
+                val completed = withTimeoutOrNull(180_000L) {
+                    for (tag in tags.distinct()) {
+                        state = state.copy(message = "Preparando paquete: " + tag)
+                        engine.download(tag, wifi)
+                        state = state.copy(models = state.models + (tag to engine.ready(tag)))
+                    }
+                    true
+                } == true
+                state = state.copy(message = if (completed) {
+                    "Preparación terminada. Verifica sin conexión."
+                } else {
+                    "Se agotó el tiempo de preparación. La descarga puede continuar en el sistema. Comprueba los paquetes antes de reintentar."
+                })
+            } finally {
+                LiveStore.endImport()
             }
-            state=state.copy(message="Preparación terminada. Verifica sin conexión.")
-            }finally{LiveStore.endImport()}
         }
     }
     fun delete(tag:String) {
@@ -133,8 +156,19 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         }
         launchTask {
             if(!LiveStore.beginImport()){state=state.copy(message="Hay una sesión o gestión de modelos activa.");return@launchTask}
-            try{engine.remove(tag)
-            state=state.copy(models=state.models+(tag to engine.ready(tag)),message="Estado actualizado.")}finally{LiveStore.endImport()}
+            try {
+                val installed = withTimeoutOrNull(15_000L) {
+                    engine.remove(tag)
+                    engine.ready(tag)
+                }
+                state = if (installed == null) {
+                    state.copy(models = state.models - tag, message = "Se agotó el tiempo de eliminación. Vuelve a comprobar el paquete.")
+                } else {
+                    state.copy(models = state.models + (tag to installed), message = "Estado actualizado.")
+                }
+            } finally {
+                LiveStore.endImport()
+            }
         }
     }
     fun detect() {
@@ -168,7 +202,12 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             }
             val tier=currentTier()
             val maxTargets=when(tier){QualityTier.FULL->3;QualityTier.ECONOMY->2;else->1}
-            val requested=if(speaker==Speaker.LOCAL) listOf(snapshot.source) else (listOf(snapshot.native)+snapshot.extra).distinct()
+            val requested = (if (speaker == Speaker.LOCAL) listOf(snapshot.source)
+                else (listOf(snapshot.native) + snapshot.extra).distinct()).filterNot { it == from }
+            if (requested.isEmpty()) {
+                state = state.copy(message = "Elige un idioma de destino distinto del original.")
+                return@launchTask
+            }
             val targets=requested.take(maxTargets)
             val degraded=targets.size<requested.size
             val outputs=linkedMapOf<String,String>()

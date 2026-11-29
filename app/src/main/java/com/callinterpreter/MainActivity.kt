@@ -31,10 +31,12 @@ import java.util.Locale
 internal const val OPEN_MANUAL_TRANSLATOR = "com.callinterpreter.OPEN_MANUAL_TRANSLATOR"
 
 class MainActivity:ComponentActivity() {
-    private var sharedText by mutableStateOf<String?>(null)
+    private companion object {
+        const val HAD_PENDING_SHARED_TEXT = "hadPendingSharedText"
+    }
 
     private fun reviewIntent(incoming: Intent) {
-        sharedText = null
+        vm.pendingSharedText = null
         if (incoming.action == OPEN_MANUAL_TRANSLATOR) {
             manualFallback()
             return
@@ -45,7 +47,7 @@ class MainActivity:ComponentActivity() {
             Intent.ACTION_PROCESS_TEXT -> Intent.EXTRA_PROCESS_TEXT
             else -> return
         }
-        sharedText = runCatching {
+        vm.pendingSharedText = runCatching {
             val text = incoming.getCharSequenceExtra(extra) ?: return@runCatching null
             incoming.removeExtra(extra)
             if (text.length !in 1..4000) return@runCatching null
@@ -112,29 +114,39 @@ class MainActivity:ComponentActivity() {
         if(!VoipServiceStore.isActive())cacheDir.listFiles()?.filter{it.name.startsWith("ci-tts-")&&it.name.endsWith(".wav")}?.forEach{it.delete()}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
-        if (savedInstanceState == null) reviewIntent(intent)
-        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption,::openGuide,{stopDictation();stopPreview();startActivity(Intent(this,NativeCaptionActivity::class.java))})
-            sharedText?.let { incoming ->
+        if (savedInstanceState == null) {
+            reviewIntent(intent)
+        } else if (savedInstanceState.getBoolean(HAD_PENDING_SHARED_TEXT) && vm.pendingSharedText == null) {
+            android.widget.Toast.makeText(this, "El texto compartido ya no está disponible. Vuelve a compartirlo.", android.widget.Toast.LENGTH_LONG).show()
+        }
+        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption,::manualFallback,::openGuide,{stopDictation();stopPreview();startActivity(Intent(this,NativeCaptionActivity::class.java))})
+            vm.pendingSharedText?.let { incoming ->
                 AlertDialog(
-                    onDismissRequest = { sharedText = null },
+                    onDismissRequest = { vm.pendingSharedText = null },
                     title = { Text("Abrir texto compartido") },
                     text = { Text("Puedes revisar el texto en el traductor antes de solicitar una traducción.") },
                     confirmButton = {
                         TextButton(onClick = {
                             vm.input(incoming)
-                            sharedText = null
+                            vm.pendingSharedText = null
                             manualFallback()
                         }) { Text("Revisar texto") }
                     },
-                    dismissButton = { TextButton(onClick = { sharedText = null }) { Text("Cancelar") } }
+                    dismissButton = { TextButton(onClick = { vm.pendingSharedText = null }) { Text("Cancelar") } }
                 )
             }
             if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
                 {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
                 {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
         } }
-        if(savedInstanceState==null && sharedText==null && intent.action!=OPEN_MANUAL_TRANSLATOR && !SetupStore(this).completed())openSetup()
+        if(savedInstanceState==null && vm.pendingSharedText==null && intent.action!=OPEN_MANUAL_TRANSLATOR && !SetupStore(this).completed())openSetup()
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(HAD_PENDING_SHARED_TEXT, vm.pendingSharedText != null)
+    }
+
     private fun overlay() {
         overlayAllowed=Settings.canDrawOverlays(this)
         overlayNotice=""
@@ -232,7 +244,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit,setupRevision:Int,openManualCaption:(String,String,String)->Unit,openGuide:()->Unit,openNativeCaption:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit,setupRevision:Int,openManualCaption:(String,String,String)->Unit,openManualTranslator:()->Unit,openGuide:()->Unit,openNativeCaption:()->Unit) {
     val s=vm.state
     var page by rememberSaveable { mutableIntStateOf(if(s.input.isNotBlank())1 else 0) }
     LaunchedEffect(manualFallbackRequest){if(manualFallbackRequest>0)page=1}
@@ -285,7 +297,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             CallStatePanel("Teléfono normal / Google Teléfono","No se traduce automáticamente desde Call Interpreter. Consulta las opciones nativas de tu dispositivo.",false)
             FeatureTile("Traducir subtítulos nativos (prueba)","Comprueba si el sistema comparte una vista de Live Caption",R.drawable.ic_ci_translate,openNativeCaption)
             FeatureTile("Ayuda para llamadas normales","Subtítulos instantáneos y traducción del sistema",R.drawable.ic_ci_call,openGuide)
-            FeatureTile("Asistente manual","Escribe, traduce y muestra la traducción en PiP",R.drawable.ic_ci_translate,{stopDictation();stopPreview();if(!s.active)vm.setMode(Mode.PHONE_COMPANION);page=1})
+            FeatureTile("Asistente manual","Escribe, traduce y muestra la traducción en PiP",R.drawable.ic_ci_translate,openManualTranslator)
             FeatureTile("Panel de superposición",if(overlayAllowed)"Autorizado · solo texto manual" else "Permiso opcional · alternativa PiP disponible",R.drawable.ic_ci_translate,openOverlay)
             if(!BuildConfig.STRICT_OFFLINE){
                 FeatureTile("VoIP propia","Dos instancias, relay privado y modelos preparados",R.drawable.ic_ci_call,openVoip)
@@ -303,7 +315,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ui_modality),style=MaterialTheme.typography.titleMedium)
             Mode.entries.filter{!BuildConfig.STRICT_OFFLINE||it!=Mode.VOIP}.forEach { mode ->
-                Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
+                Row { RadioButton(selected=s.mode==mode,onClick={ if (s.mode != mode) { stopDictation();stopPreview();vm.setMode(mode);consent=false } }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
                     Mode.FACE_TO_FACE -> "Presencial · texto manual"
                     Mode.VOIP -> "VoIP · laboratorio app a app"
@@ -354,7 +366,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=BuildConfig.MLKIT_INCLUDED&&!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
                     OutlinedButton(onClick={vm.delete(packageTag)},enabled=BuildConfig.MLKIT_INCLUDED&&!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
                 }
-                OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
+                OutlinedButton(onClick={vm.refreshModels()},enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
+                if (s.busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = vm::cancelWork) { Text("Cancelar la espera") }
+                }
+                Text(s.message, style = MaterialTheme.typography.bodySmall)
             } }
         }
         } // model settings
@@ -380,9 +397,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         SectionHeading("Mensaje","Escribe o dicta el texto que quieres interpretar.")
         OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text(stringResource(R.string.ui_source_text))},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedButton(onClick=vm::detect,enabled=BuildConfig.MLKIT_INCLUDED&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text(stringResource(R.string.ui_identify))}
+        val distinctLanguages = s.source != s.native
+        val remoteDestination = distinctLanguages || s.extra.any { it != s.source } || s.autoLanguage
+        if (!distinctLanguages) Text("Para traducir tu respuesta, elige un idioma distinto para el interlocutor.")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
-            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
+            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=remoteDestination&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
+            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=distinctLanguages&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
         }
         if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text(stringResource(R.string.ui_cancel_operation))} }
         Text(s.message,style=MaterialTheme.typography.bodyMedium)
