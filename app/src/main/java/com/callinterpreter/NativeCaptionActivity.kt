@@ -1,7 +1,9 @@
 package com.callinterpreter
 
 import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -11,6 +13,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -35,6 +38,34 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 class NativeCaptionActivity:ComponentActivity(){
+    private companion object {
+        const val STOP_NATIVE_CAPTIONS = "com.callinterpreter.STOP_NATIVE_CAPTIONS"
+    }
+
+    private fun enterCaptionPip() {
+        val stopIntent = Intent(this, NativeCaptionActivity::class.java)
+            .setAction(STOP_NATIVE_CAPTIONS).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val action = RemoteAction(
+            Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+            "Detener y borrar",
+            "Detener subtítulos y borrar el texto",
+            PendingIntent.getActivity(this, 0, stopIntent, PendingIntent.FLAG_IMMUTABLE)
+        )
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+            .setActions(listOf(action)).build()
+        if (!runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)) {
+            notice = "PiP no disponible. Prueba pantalla dividida."
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == STOP_NATIVE_CAPTIONS) {
+            NativeCaptionSession.stop()
+            finish()
+        }
+    }
+
     private var mini by mutableStateOf(false)
     private var notice by mutableStateOf("")
     private var registered=false
@@ -79,6 +110,11 @@ class NativeCaptionActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        if (intent.action == STOP_NATIVE_CAPTIONS) {
+            NativeCaptionSession.stop()
+            finish()
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         NativeCaptionSession.stop()
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
@@ -195,14 +231,13 @@ class NativeCaptionActivity:ComponentActivity(){
                         finish()
                     }) { Text("Abrir traductor manual") }
                     if(s.phase!=0){
-                        if(packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
-                            OutlinedButton(onClick={if(!runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}.getOrDefault(false))notice="PiP no disponible; prueba pantalla dividida."}){Text("Abrir PiP para ver la llamada")}
+                        if(s.phase==2 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
+                            OutlinedButton(onClick=::enterCaptionPip){Text("Abrir PiP para ver la llamada")}
                         Button(onClick={NativeCaptionSession.stop();notice=""},modifier=Modifier.fillMaxWidth()){Text("Detener y borrar")}
                     }
                     if(notice.isNotBlank())Text(notice)
                 }
                 Text(s.status,style=MaterialTheme.typography.labelMedium)
-                if(s.phase==1&&mini)Text("Vistas candidatas: "+s.candidates.size+". Amplía para revisar.")
                 if (s.phase != 0 && !mini) Text("Tiempo restante: " + ((remaining + 999) / 1000) + " s")
                 if (s.phase == 2) {
                     val currentTranslation = translated?.takeIf { it.first == revision && s.caption.isNotEmpty() }

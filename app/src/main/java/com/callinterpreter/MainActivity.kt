@@ -47,6 +47,7 @@ class MainActivity:ComponentActivity() {
         }
         sharedText = runCatching {
             val text = incoming.getCharSequenceExtra(extra) ?: return@runCatching null
+            incoming.removeExtra(extra)
             if (text.length !in 1..4000) return@runCatching null
             text.toString().takeIf { value ->
                 value.isNotBlank() && value.none { it.isISOControl() && it !in "\n\r\t" }
