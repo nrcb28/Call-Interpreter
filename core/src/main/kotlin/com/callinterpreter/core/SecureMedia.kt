@@ -21,8 +21,8 @@ class RoomInvite private constructor(secret:ByteArray):AutoCloseable {
     private val auth=derive(secretBytes,"call-interpreter/relay/v1")
     private val media=derive(secretBytes,"call-interpreter/media/v1")
     val roomId:String=MessageDigest.getInstance("SHA-256").digest(auth).hex()
-    val code:String get()=Base64.getUrlEncoder().withoutPadding().encodeToString(secretBytes)
-    val authorization:String get()="Bearer "+auth.hex()
+    val code:String get(){check(!closed);return Base64.getUrlEncoder().withoutPadding().encodeToString(secretBytes)}
+    val authorization:String get(){check(!closed);return "Bearer "+auth.hex()}
     private var closed=false
     fun codec():SecureMedia {check(!closed);return SecureMedia(media,roomId)}
     override fun close(){closed=true;secretBytes.fill(0);auth.fill(0);media.fill(0)}
@@ -34,8 +34,10 @@ class RoomInvite private constructor(secret:ByteArray):AutoCloseable {
         fun parse(code:String):RoomInvite {
             require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
             val bytes=Base64.getUrlDecoder().decode(code)
-            require(bytes.size==32)
-            return try {RoomInvite(bytes)} finally {bytes.fill(0)}
+            return try {
+                require(bytes.size==32 && Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)==code)
+                RoomInvite(bytes)
+            } finally {bytes.fill(0)}
         }
     }
 }

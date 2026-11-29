@@ -64,3 +64,6 @@ Android also includes an optional private text API screen. Issue a token with `p
 Strict build `gradle -PstrictOffline=true :app:assembleDebug` removes Internet permission and network calling/API components. Includes a 33-phrase six-language repertoire, temporary verified TSV packs, local contextual replies, optional direct Whisper speech-to-English and TXT/simple SRT translation. Models must be imported/prepared; no universal free-text translation on a clean install without models. See [offline edition](docs/OFFLINE.md). No build/device certification yet.
 
 0.6 call interpretation: provisional bidirectional Vosk captions, selectable receiver ASR with optional Whisper fallback, private-LAN relay, separate final/suggestion queues, approved spoken translated phrases, PiP captions. No access to cellular call audio or verified end-to-end latency yet.
+
+## 0.6.1 — build recovery
+APK profiles compile independently in `.github/workflows/full-apk.yml`; experimental runtime failure cannot cancel Lite/Standard. Each downloadable artifact requires tests, lint, signature verification, permission audit, native ELF and ZIP 16 KiB validation. Diagnostic reports are uploaded even on failure. Whisper uses NDK r28 with static C++ runtime. Full remains experimental and no build success is asserted until CI completes. See docs/BUILD_RECOVERY.md.

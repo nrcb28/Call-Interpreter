@@ -106,7 +106,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
     }
     fun prepare(tags:List<String>,wifi:Boolean) {
         if(BuildConfig.STRICT_OFFLINE){state=state.copy(message="Edición estricta: no descarga modelos. Usa paquetes locales ya preparados o el modo frases.");return}
-        if(state.active || LiveStore.state.value.session!=null || VoipServiceStore.isActive()) {
+        if(state.active || LiveStore.state.value.session!=null || LiveStore.state.value.importing || VoipServiceStore.isActive()) {
             state=state.copy(message="Finaliza la sesión de audio antes de modificar modelos.");return
         }
         launchTask {
@@ -119,7 +119,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun delete(tag:String) {
-        if(state.active || LiveStore.state.value.session!=null || VoipServiceStore.isActive()) {
+        if(state.active || LiveStore.state.value.session!=null || LiveStore.state.value.importing || VoipServiceStore.isActive()) {
             state=state.copy(message="Finaliza la sesión de audio antes de eliminar modelos.");return
         }
         launchTask {

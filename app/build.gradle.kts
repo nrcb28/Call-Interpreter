@@ -31,13 +31,13 @@ android {
     sourceSets["main"].java.srcDir(if (enableTelecom) "src/telecom/kotlin" else "src/noTelecom/kotlin")
     sourceSets["main"].java.srcDir(if (enableWhisper) "src/whisper/kotlin" else "src/noWhisper/kotlin")
     if (enableWhisper) {
-        ndkVersion = "27.2.12479018"
+        ndkVersion = "28.2.13676358"
         externalNativeBuild {
             cmake { path = file("src/whisper/cpp/CMakeLists.txt"); version = "3.22.1" }
         }
         defaultConfig {
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-            externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } }
+            externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
         }
     }
     sourceSets["main"].java.srcDir(if (enableNano) "src/nano/kotlin" else "src/noNano/kotlin")
@@ -47,8 +47,8 @@ android {
         applicationId = "com.callinterpreter"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = if(strictOffline) "0.6.0-alpha-offline" else if(enableVosk) "0.6.0-alpha" else "0.6.0-alpha-lite"
+        versionCode = 7
+        versionName = if(strictOffline) "0.6.1-alpha-offline" else if(enableVosk) "0.6.1-alpha" else "0.6.1-alpha-lite"
         buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

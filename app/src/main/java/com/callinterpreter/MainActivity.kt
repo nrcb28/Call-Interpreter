@@ -196,7 +196,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Button(onClick={stopDictation();stopPreview();vm.end();consent=false;previewText=null}){Text(stringResource(R.string.ui_stop_clear))}
             }
         }
-        if(s.mode==Mode.FACE_TO_FACE && s.active && !s.paused) {
+        if(!BuildConfig.STRICT_OFFLINE && s.mode==Mode.FACE_TO_FACE && s.active && !s.paused) {
             Text("Dictado local breve (Android 12+ compatible). No se utiliza durante llamadas.")
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick={startDictation(Speaker.LOCAL)},enabled=!s.busy){Text(stringResource(R.string.ui_local_voice))}
@@ -251,7 +251,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                         OutlinedButton(onClick={copy(reply.foreign)}){Text(stringResource(R.string.ui_copy))}
                         OutlinedButton(onClick={vm.editReply(reply)}){Text(stringResource(R.string.ui_edit))}
                     }
-                    if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick={previewText=reply.foreign to s.source}){Text("Previsualizar voz genérica")}
+                    if(!BuildConfig.STRICT_OFFLINE && s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick={previewText=reply.foreign to s.source}){Text("Previsualizar voz genérica")}
                 } }
             }
         }

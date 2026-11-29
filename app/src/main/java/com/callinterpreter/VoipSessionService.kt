@@ -84,7 +84,7 @@ class VoipSessionService:Service() {
             check((getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_NORMAL)
             val note=notification(request.owner,false,false)
             if(Build.VERSION.SDK_INT>=30)startForeground(NOTIFICATION_ID,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(NOTIFICATION_ID,note)
+            else startForeground(NOTIFICATION_ID,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE)
             val c=VoipController(applicationContext){
                 telecomForeground=true
                 val callNotification=notification(request.owner,false,false)

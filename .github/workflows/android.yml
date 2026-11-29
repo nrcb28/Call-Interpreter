@@ -28,8 +28,8 @@ jobs:
           apk=$(find app/build/outputs/apk/debug -name "*.apk" -print -quit)
           test -n "$apk"
           mkdir -p app/build/reports/compatibility
-          python tools/check_apk_native.py "$apk" > app/build/reports/compatibility/elf.json
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/reports/compatibility/zipalign.txt || echo "::warning::APK ZIP alignment check failed; not release ready"
+          python tools/check_apk_native.py "$apk" --strict > app/build/reports/compatibility/elf.json
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/reports/compatibility/zipalign.txt
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
@@ -91,7 +91,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - run: gradle -PenableWhisper=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
