@@ -98,6 +98,12 @@ class VoipLabActivity:ComponentActivity() {
                     Text("Interlocutor · "+s.remoteLang,style=MaterialTheme.typography.labelMedium)
                     Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
                 }}}
+                Text(s.localInterpreter,style=MaterialTheme.typography.titleMedium)
+                if(s.localPartial.isNotBlank())Text("Tú (provisional): "+s.localPartial)
+                s.localTurns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                    Text("Tú · "+s.nativeLang,style=MaterialTheme.typography.labelMedium)
+                    Text(turn.original);HorizontalDivider();Text(turn.translation?:"Procesando…")
+                }}}
                 if(s.replies.isNotEmpty()){
                     Text("Sugerencias bilingües · no se envían automáticamente",style=MaterialTheme.typography.titleMedium)
                     s.replies.forEach{reply->Card{Column(Modifier.padding(12.dp)){

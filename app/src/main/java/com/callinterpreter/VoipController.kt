@@ -30,7 +30,8 @@ data class VoipState(
     val replies:List<Reply> = emptyList(),val muted:Boolean=false,
     val droppedTx:Long=0,val droppedRx:Long=0,
     val remoteLang:String="en",val nativeLang:String="es",
-    val voiceStatus:String="",val voiceBusy:Boolean=false
+    val voiceStatus:String="",val voiceBusy:Boolean=false,
+    val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localTurns:List<LiveTurn> = emptyList()
 )
 
 /** Experimental app-to-app transport, owned by a visible foreground service. Never operates on a cellular call. */
@@ -50,6 +51,8 @@ class VoipController(private val context:Context):AutoCloseable {
         val rx=Channel<ByteArray>(32,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0);droppedRx.incrementAndGet()})
         val playback=Channel<ByteArray>(15,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0);droppedRx.incrementAndGet()})
         val asr=Channel<ByteArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0)})
+        val txAsr=Channel<ShortArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0)})
+        val txAsrEnabled=AtomicBoolean(false)
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
         var ws:WebSocket?=null;var mediaJob:Job?=null
         var focus:AudioFocusRequest?=null;var previousMode:Int?=null
@@ -176,6 +179,9 @@ class VoipController(private val context:Context):AutoCloseable {
                             }
                             if(!isActive)break
                             synchronized(s.voiceLock){
+                                if(s.txAsrEnabled.get() && !s.muted.get() && !s.speech.active()){
+                                    val copy=samples.copyOf();if(s.txAsr.trySend(copy).isFailure)copy.fill(0)
+                                }
                                 val pcm=if(s.muted.get())ByteArray(640) else s.speech.next() ?: ByteArray(640).also{
                                     ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
                                 }
@@ -220,6 +226,12 @@ class VoipController(private val context:Context):AutoCloseable {
                         } finally {pcm.fill(0)}
                     }
                 }
+                launch(Dispatchers.Default){
+                    try{localInterpreter(s)}catch(e:CancellationException){throw e}
+                    catch(e:Exception){update(s){it.copy(localInterpreter="ASR TX no disponible; voz humana continúa.")}}
+                    catch(e:LinkageError){update(s){it.copy(localInterpreter="ASR TX nativo incompatible.")}}
+                    finally{s.txAsrEnabled.set(false);s.txAsr.cancel()}
+                }
                 launch(Dispatchers.Default) {
                     try {remoteInterpreter(s)}
                     catch(e:CancellationException){throw e}
@@ -232,6 +244,58 @@ class VoipController(private val context:Context):AutoCloseable {
             s.record.compareAndSet(record,null);s.track.set(null)
             runCatching{record.stop()};record.release()
             track?.let{runCatching{it.stop()};it.release()};aec?.release()
+        }
+    }
+
+    private suspend fun localInterpreter(s:Session) {
+        val models=VoskModels(context);val translator=LocalTranslation()
+        if(!models.ready(s.nativeLang)||!translator.ready(s.nativeLang)||!translator.ready(s.remoteLang)){
+            update(s){it.copy(localInterpreter="Prepara modelo ASR de tu idioma y modelos MT para subtítulos TX.")};return
+        }
+        val am=context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val power=context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val mem=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        if(mem.lowMemory||power.isPowerSaveMode||power.currentThermalStatus>=android.os.PowerManager.THERMAL_STATUS_SEVERE){
+            update(s){it.copy(localInterpreter="ASR TX omitido por recursos; voz humana continúa.")};return
+        }
+        Model(models.location(s.nativeLang).absolutePath).use{model->
+            Recognizer(model,16000f).use{recognizer->
+                currentCoroutineContext().ensureActive()
+                s.txAsrEnabled.set(true);update(s){it.copy(localInterpreter="ASR TX local; traducción de tu voz")}
+                val finals=Channel<LiveTurn>(6,BufferOverflow.DROP_OLDEST)
+                try{
+                    coroutineScope{
+                        launch(Dispatchers.IO){
+                            for(turn in finals){
+                                val translated=try{withTimeoutOrNull(4000){translator.translate(turn.original,s.nativeLang,s.remoteLang)}}
+                                    catch(e:CancellationException){throw e}catch(e:Exception){null}
+                                update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==turn.id)it.copy(translation=translated?:"Traducción no disponible.") else it})}
+                            }
+                        }
+                        launch(Dispatchers.Default){
+                            var id=0L;var lastPartial=0L
+                            try{
+                                for(samples in s.txAsr){
+                                    try{
+                                        if(s.muted.get()||s.speech.active()){recognizer.reset();continue}
+                                        if(recognizer.acceptWaveForm(samples,samples.size)){
+                                            val text=JSONObject(recognizer.result).optString("text").trim().take(4000)
+                                            if(text.isNotBlank()){
+                                                val turn=LiveTurn(++id,text)
+                                                update(s){it.copy(localPartial="",localTurns=(it.localTurns+turn).takeLast(12))}
+                                                finals.trySend(turn)
+                                            }
+                                        }else if(SystemClock.elapsedRealtime()-lastPartial>=350){
+                                            lastPartial=SystemClock.elapsedRealtime()
+                                            update(s){it.copy(localPartial=JSONObject(recognizer.partialResult).optString("partial").take(1000))}
+                                        }
+                                    }finally{samples.fill(0)}
+                                }
+                            }finally{finals.close()}
+                        }
+                    }
+                }finally{finals.cancel()}
+            }
         }
     }
 
@@ -340,7 +404,7 @@ class VoipController(private val context:Context):AutoCloseable {
         current=null;mutable.value=VoipState(status=message)
         if(s==null)return
         s.ws?.cancel();s.mediaJob?.cancel()
-        s.rx.cancel();s.playback.cancel();s.asr.cancel()
+        s.rx.cancel();s.playback.cancel();s.asr.cancel();s.txAsr.cancel()
         s.record.get()?.let{runCatching{it.stop()}}
         s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}
         synchronized(s.voiceLock){s.codec.close()}
