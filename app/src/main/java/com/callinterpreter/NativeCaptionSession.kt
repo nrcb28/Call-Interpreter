@@ -21,5 +21,10 @@ internal object NativeCaptionSession {
         mutable.value=lifecycle.state
         return valid
     }
+    fun mayPublish(epoch: Long, revision: Long): Boolean {
+        val allowed = lifecycle.mayPublish(epoch, revision)
+        mutable.value = lifecycle.state
+        return allowed
+    }
     fun stop(message:String="Sesión detenida.")=update{lifecycle.stop(message)}
 }

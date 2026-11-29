@@ -28,7 +28,37 @@ import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.*
 import java.util.Locale
 
+internal const val OPEN_MANUAL_TRANSLATOR = "com.callinterpreter.OPEN_MANUAL_TRANSLATOR"
+
 class MainActivity:ComponentActivity() {
+    private var sharedText by mutableStateOf<String?>(null)
+
+    private fun reviewIntent(incoming: Intent) {
+        sharedText = null
+        if (incoming.action == OPEN_MANUAL_TRANSLATOR) {
+            manualFallback()
+            return
+        }
+        if (incoming.type != "text/plain") return
+        val extra = when (incoming.action) {
+            Intent.ACTION_SEND -> Intent.EXTRA_TEXT
+            Intent.ACTION_PROCESS_TEXT -> Intent.EXTRA_PROCESS_TEXT
+            else -> return
+        }
+        sharedText = runCatching {
+            val text = incoming.getCharSequenceExtra(extra) ?: return@runCatching null
+            if (text.length !in 1..4000) return@runCatching null
+            text.toString().takeIf { value ->
+                value.isNotBlank() && value.none { it.isISOControl() && it !in "\n\r\t" }
+            }
+        }.getOrNull()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        reviewIntent(intent)
+    }
+
     private val vm:InterpreterViewModel by viewModels()
     private var tts:TextToSpeech?=null
     private var ttsReady=false
@@ -81,14 +111,28 @@ class MainActivity:ComponentActivity() {
         if(!VoipServiceStore.isActive())cacheDir.listFiles()?.filter{it.name.startsWith("ci-tts-")&&it.name.endsWith(".wav")}?.forEach{it.delete()}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
-        if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        if(intent.action==Intent.ACTION_PROCESS_TEXT && intent.type=="text/plain")vm.input(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.take(4000)?.toString().orEmpty())
+        if (savedInstanceState == null) reviewIntent(intent)
         setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption,::openGuide,{stopDictation();stopPreview();startActivity(Intent(this,NativeCaptionActivity::class.java))})
+            sharedText?.let { incoming ->
+                AlertDialog(
+                    onDismissRequest = { sharedText = null },
+                    title = { Text("Abrir texto compartido") },
+                    text = { Text("Puedes revisar el texto en el traductor antes de solicitar una traducción.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.input(incoming)
+                            sharedText = null
+                            manualFallback()
+                        }) { Text("Revisar texto") }
+                    },
+                    dismissButton = { TextButton(onClick = { sharedText = null }) { Text("Cancelar") } }
+                )
+            }
             if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
                 {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
                 {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
         } }
-        if(savedInstanceState==null&&!SetupStore(this).completed())openSetup()
+        if(savedInstanceState==null && sharedText==null && intent.action!=OPEN_MANUAL_TRANSLATOR && !SetupStore(this).completed())openSetup()
     }
     private fun overlay() {
         overlayAllowed=Settings.canDrawOverlays(this)
@@ -153,7 +197,7 @@ private fun OverlayPermissionHelp(notice:String,onDismiss:()->Unit,onAppInfo:()-
             Text("Android requiere autorización expresa para mostrar el panel sobre otras aplicaciones.")
             if(android.os.Build.VERSION.SDK_INT>=35){
                 Text("En Android 15 o posterior, los APK instalados desde archivos pueden tener este ajuste restringido.")
-                Text("Si el interruptor aparece en gris, abre Información de la aplicación. En el menú de tres puntos, revisa si aparece «Permitir ajustes restringidos». Concédelo solo si confías en esta aplicación y deseas usar el panel.")
+                Text("Si el sistema restringe el permiso, sigue con el traductor manual o usa PiP o pantalla dividida si el dispositivo lo permite.")
                 OutlinedButton(onClick=onAppInfo,modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
             }
             Text("Después, revisa el permiso «Mostrar sobre otras aplicaciones». Si el dispositivo lo impide, usa el traductor manual o la pantalla dividida cuando Android lo permita. No hace falta desactivar Play Protect.")

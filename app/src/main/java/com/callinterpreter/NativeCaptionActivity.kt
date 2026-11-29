@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
@@ -29,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.ContextualReplies
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class NativeCaptionActivity:ComponentActivity(){
     private var mini by mutableStateOf(false)
@@ -38,7 +42,31 @@ class NativeCaptionActivity:ComponentActivity(){
     override fun onResume(){super.onResume();modelCheckRevision++}
     private val screenOff=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){NativeCaptionSession.stop("Pantalla apagada.");finish()}}
     private fun callActive()=(getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_IN_CALL
-    private fun locked()=(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
+    private fun locked() = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked ||
+        !(getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+
+    private fun sessionCurrent(epoch: Long) = NativeCaptionSession.valid(callActive(), locked()) &&
+        NativeCaptionSession.state.value.epoch == epoch
+
+    private fun captionCurrent(epoch: Long, revision: Long) =
+        sessionCurrent(epoch) && NativeCaptionSession.mayPublish(epoch, revision)
+
+    private suspend fun localResult(transform: suspend () -> String): String? =
+        try {
+            withTimeoutOrNull(6000) { transform() }?.takeIf { it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION")
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE) {
+            NativeCaptionSession.stop("Memoria insuficiente. Se detuvo la sesión local.")
+        }
+    }
     private fun copy(text:String){
         val clip=ClipData.newPlainText("Respuesta revisada",text)
         clip.description.extras=PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
@@ -58,56 +86,80 @@ class NativeCaptionActivity:ComponentActivity(){
         registered=true
         setContent{InterpreterTheme{
             val s by NativeCaptionSession.state.collectAsState()
-            val prefs=remember{PreferenceStore(this@NativeCaptionActivity).load()}
-            var source by remember{mutableStateOf(prefs.source)}
-            var target by remember{mutableStateOf(prefs.native)}
-            var consent by remember{mutableStateOf(false)}
+            val prefs=remember(modelCheckRevision){PreferenceStore(this@NativeCaptionActivity).load()}
+            var source by remember(prefs.source){mutableStateOf(prefs.source)}
+            var target by remember(prefs.native){mutableStateOf(prefs.native)}
+            var consent by remember(modelCheckRevision, s.epoch){mutableStateOf(false)}
             var verified by remember(s.epoch){mutableStateOf(false)}
             var chosen by remember(s.epoch){mutableStateOf("")}
             var inCall by remember{mutableStateOf(false)}
+            var remaining by remember{mutableLongStateOf(0)}
             var modelsReady by remember(source,target){mutableStateOf<Boolean?>(null)}
             LaunchedEffect(source,target,s.phase,modelCheckRevision){
                 if(s.phase==0){
                     modelsReady=null
-                    modelsReady=try{withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(source)&&engine.ready(target)}==true}
+                    modelsReady=BuildConfig.MLKIT_INCLUDED && try{withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(source)&&engine.ready(target)}==true}
                     catch(e:CancellationException){throw e}catch(e:Exception){false}
                 }
             }
-            var translated by remember(s.epoch){mutableStateOf("")}
-            var translatedOriginal by remember(s.epoch){mutableStateOf("")}
-            var error by remember(s.epoch){mutableStateOf("")}
-            var replies by remember(s.epoch){mutableStateOf<List<Pair<String,String>>>(emptyList())}
-            LaunchedEffect(Unit){
-                while(isActive){
-                    inCall=callActive()
-                    NativeCaptionSession.valid(inCall,locked())
-                    delay(500)
+            val revision = s.revision
+            var translated by remember(s.epoch) { mutableStateOf<Pair<Long, String?>?>(null) }
+            var replies by remember(s.epoch) {
+                mutableStateOf<Pair<Long, List<Pair<String, String>>>?>(null)
+            }
+            var reply by remember(s.epoch, mini) { mutableStateOf("") }
+            var replyRequest by remember(s.epoch, mini) { mutableStateOf<String?>(null) }
+            var reviewed by remember(s.epoch, mini) { mutableStateOf("") }
+            var replyFailed by remember(s.epoch, mini) { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                while (isActive) {
+                    inCall = callActive() && !locked()
+                    NativeCaptionSession.valid(inCall, locked())
+                    remaining = (NativeCaptionSession.state.value.expires - SystemClock.elapsedRealtime())
+                        .coerceAtLeast(0L)
+                    delay(250)
                 }
             }
-            LaunchedEffect(s.epoch,source,target){
-                val engine=LocalTranslation()
-                var previous=""
-                while(isActive){
-                    val state=NativeCaptionSession.state.value
-                    if(state.phase!=2||state.caption.isBlank()||state.caption==previous){delay(300);continue}
-                    val text=state.caption
-                    previous=text
-                    val epoch=state.epoch
-                    try{
-                        val result=withTimeoutOrNull(6000){engine.translate(text,source,target)}
-                        if(NativeCaptionSession.state.value.epoch!=epoch)return@LaunchedEffect
-                        translatedOriginal=text;translated=result.orEmpty()
-                        error=if(result.isNullOrBlank())"Traducción no disponible; prepara los modelos." else ""
-                        replies=emptyList()
-                        if(result!=null&&source=="en"){
-                            val drafts=withTimeoutOrNull(6000){
-                                ContextualReplies.english(text,prefs.tone).map{(_,phrase)->phrase to engine.translate(phrase,"en",target)}
-                            }
-                            if(NativeCaptionSession.state.value.epoch==epoch)replies=drafts.orEmpty()
+            // Each worker processes one snapshot at a time. StateFlow conflates incoming revisions.
+            // Publication rechecks the platform and the latest epoch/revision after every SDK await.
+            val epoch = s.epoch
+            LaunchedEffect(epoch, source, target) {
+                if (s.phase != 2) return@LaunchedEffect
+                val engine = LocalTranslation()
+                NativeCaptionSession.state.map { it.revision to it.caption }.distinctUntilChanged()
+                    .collect { (currentRevision, text) ->
+                        if (text.isEmpty()) { translated = null; return@collect }
+                        if (!captionCurrent(epoch, currentRevision)) return@collect
+                        val result = localResult { engine.translate(text, source, target) }
+                        if (captionCurrent(epoch, currentRevision)) {
+                            translated = currentRevision to result
                         }
-                    }catch(e:CancellationException){throw e}
-                    catch(e:Exception){if(NativeCaptionSession.state.value.epoch==epoch){translated="";translatedOriginal=text;replies=emptyList();error="No se pudo traducir localmente. Comprueba los paquetes."}}
-                    delay(300)
+                    }
+            }
+            LaunchedEffect(epoch, source, target, prefs.tone, mini) {
+                if (s.phase != 2 || source != "en" || mini) return@LaunchedEffect
+                val engine = LocalTranslation()
+                NativeCaptionSession.state.map { it.revision to it.caption }.distinctUntilChanged()
+                    .collect { (currentRevision, text) ->
+                        if (text.isEmpty()) { replies = null; return@collect }
+                        if (!captionCurrent(epoch, currentRevision)) return@collect
+                        val drafts = mutableListOf<Pair<String, String>>()
+                        for ((_, phrase) in ContextualReplies.english(text, prefs.tone)) {
+                            if (!captionCurrent(epoch, currentRevision)) return@collect
+                            val localized = localResult { engine.translate(phrase, source, target) }
+                            if (localized != null) drafts.add(phrase to localized)
+                        }
+                        if (captionCurrent(epoch, currentRevision)) replies = currentRevision to drafts
+                    }
+            }
+            val requestedReply = replyRequest
+            LaunchedEffect(epoch, requestedReply, mini) {
+                if (requestedReply == null || mini || !sessionCurrent(epoch)) return@LaunchedEffect
+                val result = localResult { LocalTranslation().translate(requestedReply, target, source) }
+                if (sessionCurrent(epoch) && requestedReply == replyRequest && !mini) {
+                    reviewed = result.orEmpty().take(1000)
+                    replyFailed = result == null
+                    replyRequest = null
                 }
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(if(mini)8.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -115,17 +167,18 @@ class NativeCaptionActivity:ComponentActivity(){
                     Text("Subtítulos nativos · experimental",style=MaterialTheme.typography.headlineMedium)
                     Text("Solo si Android expone el texto de una vista de Live Caption compatible. No se accede al audio, a otras aplicaciones ni a texto protegido. La prueba puede no encontrar ningún elemento.")
                     Text("Servicio: "+if(s.connected)"conectado" else "no autorizado o desconectado")
-                    Text("Llamada SIM detectada: "+if(inCall)"sí" else "no")
+                    Text("Modo de llamada del sistema: "+if(inCall)"detectado" else "no detectado")
                     if(s.phase==0){
                         LanguagePicker("Idioma del interlocutor",source,{source=it;consent=false})
                         LanguagePicker("Mi idioma",target,{target=it;consent=false})
                         OutlinedButton(onClick=::settings,modifier=Modifier.fillMaxWidth()){Text("Gestionar servicio de accesibilidad")}
-                        Text("En Ajustes, activa Subtítulos automáticos y subtitular llamadas. Android puede impedir autorizar este servicio; no desactives protecciones.")
+                        Text("En Nothing Phone (1), abre Ajustes > Accesibilidad > Subtítulos automáticos. Activa el interruptor, prepara inglés y habilita Subtitular llamadas y Escribir respuestas durante llamadas. Si Android restringe el servicio, puedes usar el traductor manual.")
+                        Text("Abre esta pantalla con la llamada en curso. Si el teléfono lo permite, usa pantalla dividida para mantener visibles ambas aplicaciones.")
                         Text(when(modelsReady){true->"Paquetes locales preparados";false->"Faltan modelos o no se pudieron comprobar.";null->"Comprobando modelos locales…"})
                         if(modelsReady==false)TextButton(onClick={modelCheckRevision++}){Text("Volver a comprobar modelos")}
                         if(modelsReady==false)OutlinedButton(onClick={NativeCaptionSession.stop();startActivity(Intent(this@NativeCaptionActivity,SetupActivity::class.java))}){Text("Preparar idiomas")}
                         Row{Checkbox(consent,{consent=it});Text("He informado a todos los participantes. Autorizo esta prueba local, visible y temporal.")}
-                        Button(onClick={NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
+                        Button(onClick={if(callActive() && !locked()) NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
                     }
                     if(s.phase==1){
                         Text("La búsqueda solo comprueba identificadores de vistas; no lee el texto. Haz que el interlocutor diga una frase de prueba sin información privada.")
@@ -133,29 +186,85 @@ class NativeCaptionActivity:ComponentActivity(){
                         s.candidates.forEach{id->Row{RadioButton(chosen==id,{chosen=id;verified=false});Text(id)}}
                         if(chosen.isNotBlank()){
                             Row{Checkbox(verified,{verified=it});Text("Autorizo leer únicamente esta vista durante esta llamada de prueba.")}
-                            Button(onClick={NativeCaptionSession.arm(chosen)},enabled=verified){Text("Probar traducción automática (10 min)")}
+                            Button(onClick={if(sessionCurrent(epoch)) NativeCaptionSession.arm(chosen)},enabled=verified){Text("Probar traducción automática (10 min)")}
                         }
                     }
+                    if(s.phase==0) TextButton(onClick={
+                        startActivity(Intent(this@NativeCaptionActivity, MainActivity::class.java)
+                            .setAction(OPEN_MANUAL_TRANSLATOR).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        finish()
+                    }) { Text("Abrir traductor manual") }
                     if(s.phase!=0){
                         if(packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
                             OutlinedButton(onClick={if(!runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}.getOrDefault(false))notice="PiP no disponible; prueba pantalla dividida."}){Text("Abrir PiP para ver la llamada")}
-                        OutlinedButton(onClick={NativeCaptionSession.stop();notice=""}){Text("Detener y borrar")}
+                        Button(onClick={NativeCaptionSession.stop();notice=""},modifier=Modifier.fillMaxWidth()){Text("Detener y borrar")}
                     }
                     if(notice.isNotBlank())Text(notice)
                 }
                 Text(s.status,style=MaterialTheme.typography.labelMedium)
                 if(s.phase==1&&mini)Text("Vistas candidatas: "+s.candidates.size+". Amplía para revisar.")
-                if(s.phase==2){
-                    if(!mini&&translatedOriginal.isNotBlank())Text(translatedOriginal,style=MaterialTheme.typography.bodyMedium)
-                    if(translatedOriginal.isNotBlank()&&translatedOriginal!=s.caption)Text("Traducción anterior · actualizando…",style=MaterialTheme.typography.labelSmall)
-                    Text(translated.ifBlank{error.ifBlank{"Esperando subtítulos…"}},style=MaterialTheme.typography.titleLarge)
-                    if(!mini){
-                        Text("Texto provisional del sistema; puede estar incompleto o repetirse. Comprueba el significado.")
-                        if(translatedOriginal==s.caption&&replies.isNotEmpty())SectionHeading("Respuestas sugeridas","Revisa y copia para pegar manualmente en Escribir respuestas durante llamadas.")
-                        if(translatedOriginal==s.caption)replies.forEach{(foreign,native)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
-                            Text(native);Text(foreign,style=MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick={copy(foreign)}){Text("Copiar respuesta en inglés")}
-                        }}}
+                if (s.phase != 0 && !mini) Text("Tiempo restante: " + ((remaining + 999) / 1000) + " s")
+                if (s.phase == 2) {
+                    val currentTranslation = translated?.takeIf { it.first == revision && s.caption.isNotEmpty() }
+                    val currentReplies = replies?.takeIf { it.first == revision && s.caption.isNotEmpty() }
+                        ?.second.orEmpty()
+                    if (!mini && s.caption.isNotBlank()) {
+                        Text("Original · subtítulo provisional", style = MaterialTheme.typography.labelLarge)
+                        Text(s.caption)
+                    }
+                    if (!mini) {
+                        Text("Revisiones de subtítulo recibidas: " + revision, style = MaterialTheme.typography.labelMedium)
+                        Text("Traducción local", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text(
+                        currentTranslation?.second ?: when {
+                            s.caption.isEmpty() -> "Esperando subtítulos…"
+                            currentTranslation != null -> "No se pudo traducir. Comprueba los paquetes locales."
+                            else -> "Traduciendo…"
+                        },
+                        style = if (prefs.largeCaptions && !mini) MaterialTheme.typography.headlineSmall
+                            else MaterialTheme.typography.titleLarge
+                    )
+                    if (!mini) {
+                        if (currentReplies.isNotEmpty()) {
+                            SectionHeading("Plantillas de respuesta", "Revisa antes de copiar. Pega manualmente en las respuestas de la llamada si el sistema lo permite.")
+                        }
+                        currentReplies.forEach { (foreign, native) ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(native)
+                                    Text(foreign, style = MaterialTheme.typography.titleMedium)
+                                    OutlinedButton(onClick = { if (captionCurrent(epoch, revision)) copy(foreign) }) {
+                                        Text("Copiar plantilla")
+                                    }
+                                }
+                            }
+                        }
+                        SectionHeading("Redacta tu respuesta", "Traduce de tu idioma al del interlocutor y revisa el resultado antes de copiarlo.")
+                        OutlinedTextField(
+                            reply, {
+                                reply = it.take(1000)
+                                reviewed = ""
+                                replyFailed = false
+                            }, enabled = replyRequest == null, label = { Text("Tu respuesta") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (sessionCurrent(epoch)) {
+                                    reviewed = ""
+                                    replyFailed = false
+                                    replyRequest = reply.trim()
+                                }
+                            }, enabled = reply.isNotBlank() && replyRequest == null
+                        ) { Text(if (replyRequest == null) "Traducir respuesta localmente" else "Traduciendo respuesta…") }
+                        if (replyFailed) Text("No se pudo traducir la respuesta. Comprueba los modelos.")
+                        if (reviewed.isNotEmpty()) {
+                            OutlinedTextField(reviewed, { reviewed = it.take(1000) },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Traducción editable") })
+                            OutlinedButton(onClick = { if (sessionCurrent(epoch)) copy(reviewed) },
+                                enabled = reviewed.isNotBlank()) { Text("Copiar respuesta revisada") }
+                        }
                     }
                 }
                 if(!mini)TextButton(onClick={NativeCaptionSession.stop();finish()}){Text("Cerrar")}
@@ -163,7 +272,9 @@ class NativeCaptionActivity:ComponentActivity(){
         }}
     }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode:Boolean,newConfig:Configuration){
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode,newConfig);mini=isInPictureInPictureMode
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode,newConfig)
+        if (mini && !isInPictureInPictureMode) NativeCaptionSession.stop("Se cerró la ventana PiP.")
+        mini=isInPictureInPictureMode
     }
     override fun onStop(){if(!isInPictureInPictureMode)NativeCaptionSession.stop();super.onStop()}
     override fun onDestroy(){if(registered)runCatching{unregisterReceiver(screenOff)};NativeCaptionSession.stop();super.onDestroy()}

@@ -98,7 +98,7 @@ class SetupActivity:ComponentActivity(){
                             Text("Procesamiento local si los modelos están preparados. No se guarda conversación por defecto.")
                             Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                                 Text("Importante: llamadas normales",style=MaterialTheme.typography.titleMedium)
-                                Text("Esta app no intercepta llamadas SIM de Google Teléfono. Consulta Llamadas > Ayuda para llamadas normales y las funciones nativas de tu móvil. La traducción automática propia necesita VoIP y modelos de voz/texto preparados.")
+                                Text("Esta app no intercepta llamadas SIM de Google Teléfono. Consulta Llamadas > Ayuda para llamadas normales y las funciones nativas de tu móvil. Para subtítulos de una llamada normal, habilita primero la función en Ajustes del teléfono. La prueba local solo puede usar el texto que Android exponga. El traductor manual está disponible sin permisos adicionales.")
                             }}
                         }
                         1->{
@@ -110,7 +110,7 @@ class SetupActivity:ComponentActivity(){
                             }
                             PermissionCard("Ventana sobre otras apps","Panel manual opcional; no accede al audio de Google Teléfono.",permissions.overlay,"Abrir permiso de superposición"){openSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
                             if(!permissions.overlay){
-                                Text("Si el interruptor está en gris, Android puede haber restringido los APK externos. En Información de la aplicación, revisa el menú ⋮ y «Permitir ajustes restringidos», si está disponible y deseas autorizarlo. Puedes continuar sin este permiso.")
+                                Text("Si el interruptor está en gris, Android puede haber restringido los APK externos. Usa el traductor manual, PiP o pantalla dividida si están disponibles.")
                             }
                             OutlinedButton(onClick={openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
                             TextButton(onClick=::refresh){Text("Actualizar estado")}
@@ -134,7 +134,7 @@ class SetupActivity:ComponentActivity(){
                             Text(s.message,style=MaterialTheme.typography.bodySmall)
                             Text("Motor de reconocimiento preferido",style=MaterialTheme.typography.titleMedium)
                             AsrChoice.entries.forEach{choice->Row{RadioButton(asr==choice,{asr=choice},enabled=!s.busy);Text(choice.name,modifier=Modifier.padding(top=10.dp))}}
-                            Text("Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
+                            Text("Para llamadas normales basta preparar los paquetes de texto. Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
                         }
                         else->{
                             SectionHeading("Personalización","Tu experiencia y privacidad")

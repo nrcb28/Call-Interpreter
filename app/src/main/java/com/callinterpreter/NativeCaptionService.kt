@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import com.callinterpreter.core.NativeCaptionPolicy
 
@@ -16,9 +17,11 @@ class NativeCaptionService:AccessibilityService(){
         val s=NativeCaptionSession.state.value
         if(s.phase==0||event==null)return
         if(!NativeCaptionSession.valid((getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_IN_CALL,
-            (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked))return
+            (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked ||
+                !(getSystemService(POWER_SERVICE) as PowerManager).isInteractive))return
         if(event.packageName?.toString()!=NativeCaptionPolicy.PACKAGE||event.isPassword||
-            event.eventType !in setOf(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))return
+            (event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+                event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))return
         if(Build.VERSION.SDK_INT>=34&&event.isAccessibilityDataSensitive)return
         val node=event.source?:return
         try{

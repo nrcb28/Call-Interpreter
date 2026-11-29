@@ -51,4 +51,33 @@ class NativeCaptionLifecycleTest{
         assertEquals(100L,m.state.observedAt)
         m.accept(id,"next");assertEquals(200L,m.state.observedAt)
     }
+    @Test fun publicationRejectsRevisionsFromEarlierTextAndClosedSessions() {
+        var time = 0L
+        val m = NativeCaptionLifecycle { time }
+        m.connected(true); m.probe(); m.candidate(id); m.arm(id)
+        m.accept(id, "first")
+        val first = m.state
+        assertTrue(m.mayPublish(first.epoch, first.revision))
+        m.accept(id, "second")
+        m.accept(id, "first")
+        assertFalse(m.mayPublish(first.epoch, first.revision))
+        val current = m.state
+        time = 15_000L
+        assertFalse(m.mayPublish(current.epoch, current.revision))
+        assertEquals("", m.state.caption)
+        m.accept(id, "third")
+        val latest = m.state
+        m.stop()
+        assertFalse(m.mayPublish(latest.epoch, latest.revision))
+        assertEquals("", m.state.caption)
+    }
+
+    @Test fun noAuthorizedCandidateGivesExplicitIncompatibility() {
+        var time = 0L
+        val m = NativeCaptionLifecycle { time }
+        m.connected(true); m.probe()
+        time = 90_000L
+        assertFalse(m.valid(true, false))
+        assertTrue(m.state.status.contains("No compatible"))
+    }
 }
