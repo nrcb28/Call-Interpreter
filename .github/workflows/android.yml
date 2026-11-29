@@ -18,7 +18,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - name: Install Android SDK
         run: bash tools/prepare_android_sdk.sh
       - name: Build, lint and unit tests
@@ -71,7 +71,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableNano=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -90,7 +90,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh --native
       - run: gradle -PenableWhisper=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -109,7 +109,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableTelecom=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -128,7 +128,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableWebRtc=true --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -157,7 +157,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - name: Fetch and verify optional runtime
         run: |
@@ -181,7 +181,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PenableVosk=false --no-daemon :core:test :app:lintDebug :app:assembleDebug
       - name: Strict native alignment in Lite
@@ -211,7 +211,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - name: Enable KVM
         run: |
@@ -242,7 +242,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: bash tools/prepare_android_sdk.sh
       - run: gradle -PstrictOffline=true --no-daemon :core:test :app:lintDebug :app:assembleDebug
       - name: Check final APK permissions

@@ -43,7 +43,7 @@ internal object PocketVoiceEngine {
                 for(sample in audio.samples){require(sample.isFinite());wav.putShort((sample.coerceIn(-1f,1f)*30000f).roundToInt().toShort())}
                 val bytes=wav.array()
                 try{SpeechFrames.fromWav(bytes)}finally{bytes.fill(0)}
-            }finally{audio.samples.fill(0)}
+            }finally{audio.samples.fill(0f)}
         }finally{reference.fill(0f);tts?.release()}
     }
 }
