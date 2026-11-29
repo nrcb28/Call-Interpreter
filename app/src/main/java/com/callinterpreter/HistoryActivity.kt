@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -27,7 +28,7 @@ object HistoryHandoff {
 }
 class HistoryActivity:ComponentActivity(){
     private val vault by lazy{EncryptedHistory(this)}
-    private var source:String?=null
+    private var source by mutableStateOf<String?>(null)
     private var content by mutableStateOf("")
     private var status by mutableStateOf("")
     private var exists by mutableStateOf(false)
@@ -80,26 +81,26 @@ class HistoryActivity:ComponentActivity(){
             var deleteConfirm by remember{mutableStateOf(false)}
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text("Historial cifrado",style=MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.ui_encrypted_history),style=MaterialTheme.typography.headlineMedium)
                 Text("Desactivado por defecto. Solo una copia de texto local por petición, protegida con clave Android Keystore y bloqueo de pantalla. No se guarda audio.")
                 if(source!=null){
                     Text("Guardar reemplaza la copia anterior. Confirma la autorización de las personas implicadas y revisa lo que vas a conservar.")
-                    Text(source.orEmpty().take(6000))
+                    Text(source.orEmpty())
                     Row{Checkbox(consent,{consent=it});Text("Autorizo conservar este texto localmente.",modifier=Modifier.padding(top=10.dp))}
-                    Button(onClick={authorize("save");consent=false},enabled=consent&&!busy){Text("Guardar copia cifrada")}
+                    Button(onClick={authorize("save");consent=false},enabled=consent&&!busy){Text(stringResource(R.string.ui_save_history))}
                 }
                 Text(if(exists)"Hay una copia local." else "No hay copia local.")
-                OutlinedButton(onClick={authorize("read")},enabled=exists&&!busy){Text("Desbloquear y leer")}
+                OutlinedButton(onClick={authorize("read")},enabled=exists&&!busy){Text(stringResource(R.string.ui_unlock_history))}
                 OutlinedButton(onClick={deleteConfirm=true},enabled=exists&&!busy){Text("Eliminar copia")}
-                if(content.isNotEmpty()){Text(content);OutlinedButton(onClick={content=""}){Text("Ocultar")}}
+                if(content.isNotEmpty()){Text(content);OutlinedButton(onClick={content=""}){Text(stringResource(R.string.ui_hide))}}
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(status)
-                OutlinedButton(onClick={finish()}){Text("Volver")}
+                OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
-            if(deleteConfirm)AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("Eliminar historial")},
+            if(deleteConfirm)AlertDialog(onDismissRequest={deleteConfirm=false},title={Text(stringResource(R.string.ui_delete_history))},
                 text={Text("Se retira la clave y la copia local. No afecta al contenido ya compartido.")},
-                confirmButton={TextButton(onClick={deleteConfirm=false;authorize("delete")}){Text("Eliminar")}},
-                dismissButton={TextButton(onClick={deleteConfirm=false}){Text("Cancelar")}})
+                confirmButton={TextButton(onClick={deleteConfirm=false;authorize("delete")}){Text(stringResource(R.string.ui_delete))}},
+                dismissButton={TextButton(onClick={deleteConfirm=false}){Text(stringResource(R.string.ui_cancel))}})
         }}
     }
     override fun onStop(){content="";if(action==null){epoch++;operation?.cancel();busy=false;source=null};super.onStop()}

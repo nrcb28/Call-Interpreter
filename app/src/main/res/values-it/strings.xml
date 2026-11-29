@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_back">Indietro</string>
+    <string name="ui_cancel">Annulla</string>
+    <string name="ui_copy">Copia</string>
+    <string name="ui_delete">Elimina</string>
+    <string name="ui_hide">Nascondi</string>
+    <string name="ui_connect">Connetti</string>
+    <string name="ui_hangup">Riaggancia</string>
+    <string name="ui_hangup_clear">Riaggancia e cancella</string>
+    <string name="ui_stop_clear">Ferma e cancella</string>
+    <string name="ui_download">Scarica</string>
+    <string name="ui_edit">Modifica</string>
+    <string name="ui_show">Mostra</string>
+    <string name="ui_generate">Genera</string>
+    <string name="ui_listen">Ascolta</string>
+    <string name="ui_search_language">Cerca lingua</string>
+    <string name="ui_diagnostics">Diagnostica</string>
+    <string name="ui_modality">Modalità</string>
+    <string name="ui_source_text">Testo originale (scrivi o incolla)</string>
+    <string name="ui_remote">Interlocutore</string>
+    <string name="ui_my_reply">La mia risposta</string>
+    <string name="ui_identify">Identifica la lingua del testo</string>
+    <string name="ui_model_center">Lingue e modelli</string>
+    <string name="ui_translation_packs">Pacchetti di traduzione</string>
+    <string name="ui_check_models">Verifica pacchetti</string>
+    <string name="ui_prepare_models">Prepara le lingue selezionate</string>
+    <string name="ui_start_manual">Avvia sessione manuale</string>
+    <string name="ui_cancel_operation">Annulla operazione</string>
+    <string name="ui_encrypted_history">Cronologia crittografata</string>
+    <string name="ui_save_history">Salva copia crittografata</string>
+    <string name="ui_unlock_history">Sblocca e leggi</string>
+    <string name="ui_open_history">Apri cronologia crittografata</string>
+    <string name="ui_delete_history">Elimina cronologia</string>
+    <string name="ui_local_voice">La mia voce</string>
+    <string name="ui_other_voice">Altra voce</string>
+    <string name="ui_stop">Ferma</string>
+    <string name="ui_transmit">Trasmetti</string>
+    <string name="ui_speech_stop">Interrompi voce sintetica</string>
+    <string name="ui_original">Originale</string>
+    <string name="ui_translation">Traduzione</string>
+    <string name="ui_import_model">Importa modello</string>
+    <string name="ui_remove_model">Rimuovi modello</string>
+    <string name="ui_open_browser">Apri nel browser</string>
+    <string name="ui_copy_reply">Copia risposta</string>
+    <string name="ui_preview_reply">Rivedi voce sintetica</string>
+</resources>

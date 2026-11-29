@@ -55,3 +55,6 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - WebRTC nativo opcional: cliente humano app-a-app en Activity visible, SDK 150.7871.01, señalización WSS SDP/ICE con invitaciones y límites, STUN propio opcional. No integra ASR ni voz sintética por falta de adaptador de pistas PCM verificado; no TURN, no pruebas físicas. El transporte PCM anterior conserva interpretación y síntesis.
 
 - SIP: laboratorio web SIP.js con registro, llamadas humanas y respuesta manual entre extensiones 1001/1002 de centralita privada; plantillas PJSIP/DTLS-SRTP y acceso voluntario desde Android. Sin cliente SIP nativo, sin acceso a PSTN ni traducción de medios SIP; pendiente despliegue y validación.
+
+- UI: recursos para 44 controles principales ES/EN/FR/DE/IT/PT según configuración del sistema. No es localización integral; textos avanzados permanecen en español. Revisión humana y accesibilidad pendientes.
+- Release 0.3.0-alpha: compilación básica y cuatro integraciones opcionales separadas; no se ha verificado el APK, Android SDK/NDK ni los modelos físicos.

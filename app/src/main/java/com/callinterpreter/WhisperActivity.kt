@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -104,9 +105,9 @@ class WhisperActivity:ComponentActivity(){
                     Text(if(ready)"Modelo importado" else "Importa ggml-tiny.bin o ggml-base.bin multilingüe (no .en).")
                     if(!ready){
                         OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true)
-                        Button(onClick={modelPicker.launch(arrayOf("application/octet-stream","*/*"))},enabled=!busy&&hash.length==64){Text("Importar modelo")}
+                        Button(onClick={modelPicker.launch(arrayOf("application/octet-stream","*/*"))},enabled=!busy&&hash.length==64){Text(stringResource(R.string.ui_import_model))}
                     }else{
-                        OutlinedButton(onClick={ready=!model.delete();text="";status=if(ready)"No se pudo borrar." else "Modelo retirado."},enabled=!busy){Text("Retirar modelo")}
+                        OutlinedButton(onClick={ready=!model.delete();text="";status=if(ready)"No se pudo borrar." else "Modelo retirado."},enabled=!busy){Text(stringResource(R.string.ui_remove_model))}
                         Row{Checkbox(approved,{approved=it});Text("Tengo autorización para procesar este audio.")}
                         Button(onClick={consent=approved;approved=false;audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/*"))},
                             enabled=approved&&!busy&&!VoipServiceStore.isActive()&&LiveStore.state.value.session==null){Text("Transcribir archivo local")}
@@ -115,7 +116,7 @@ class WhisperActivity:ComponentActivity(){
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(status)
                 if(text.isNotBlank())Text(text)
-                OutlinedButton(onClick={text="";finish()},enabled=!busy){Text("Volver")}
+                OutlinedButton(onClick={text="";finish()},enabled=!busy){Text(stringResource(R.string.ui_back))}
             }
         }}
     }

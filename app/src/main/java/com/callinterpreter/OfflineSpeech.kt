@@ -19,7 +19,7 @@ internal class OfflineSpeech(private val context:Context):AutoCloseable {
         val ready=CompletableDeferred<Int>()
         val tts=TextToSpeech(context){ready.complete(it)}
         engine=tts
-        val file=File.createTempFile("tts-",".wav",context.cacheDir)
+        val file=File.createTempFile("ci-tts-",".wav",context.cacheDir)
         try{
             check(withTimeout(5000){ready.await()}==TextToSpeech.SUCCESS)
             val locale=Locale.forLanguageTag(tag)

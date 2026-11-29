@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -40,7 +41,7 @@ class WebRtcActivity:ComponentActivity(){
                     OutlinedTextField(endpoint,{endpoint=it},label={Text("wss://relay")},singleLine=true)
                     OutlinedTextField(invite,{invite=it.take(43)},label={Text("Invitación privada")},singleLine=true,
                         visualTransformation=if(showCode)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation())
-                    Row{OutlinedButton(onClick={RoomInvite.create().use{invite=it.code}}){Text("Generar")};TextButton(onClick={showCode=!showCode}){Text(if(showCode)"Ocultar" else "Mostrar")}}
+                    Row{OutlinedButton(onClick={RoomInvite.create().use{invite=it.code}}){Text(stringResource(R.string.ui_generate))};TextButton(onClick={showCode=!showCode}){Text(if(showCode)"Ocultar" else "Mostrar")}}
                     OutlinedTextField(stun,{stun=it},label={Text("STUN propio opcional")},singleLine=true)
                     Text("Sin STUN/TURN por defecto; el servidor de señalización verá SDP/ICE. Usa solo infraestructura y participantes de confianza.")
                     Row{Checkbox(consent,{consent=it});Text("Autorizo audio y señalización con este interlocutor.")}
@@ -48,14 +49,14 @@ class WebRtcActivity:ComponentActivity(){
                         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.RECORD_AUDIO)
                         else{active=true;muted=false;engine.start(endpoint,invite,stun);invite=""}
                         consent=false
-                    },enabled=consent&&invite.length==43&&endpoint.startsWith("wss://")){Text("Conectar")}
+                    },enabled=consent&&invite.length==43&&endpoint.startsWith("wss://")){Text(stringResource(R.string.ui_connect))}
                 }else{
                     Text("Mantén la pantalla visible. Salir detiene el laboratorio.")
                     OutlinedButton(onClick={muted=!muted;engine.mute(muted)}){Text(if(muted)"Reactivar" else "Silenciar")}
-                    Button(onClick={engine.close();active=false;status="Llamada finalizada."}){Text("Colgar")}
+                    Button(onClick={engine.close();active=false;status="Llamada finalizada."}){Text(stringResource(R.string.ui_hangup))}
                 }
                 Text(status)
-                OutlinedButton(onClick={finish()}){Text("Volver")}
+                OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
         }}
     }

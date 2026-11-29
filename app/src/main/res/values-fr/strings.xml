@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_back">Retour</string>
+    <string name="ui_cancel">Annuler</string>
+    <string name="ui_copy">Copier</string>
+    <string name="ui_delete">Supprimer</string>
+    <string name="ui_hide">Masquer</string>
+    <string name="ui_connect">Connecter</string>
+    <string name="ui_hangup">Raccrocher</string>
+    <string name="ui_hangup_clear">Raccrocher et effacer</string>
+    <string name="ui_stop_clear">Arrêter et effacer</string>
+    <string name="ui_download">Télécharger</string>
+    <string name="ui_edit">Modifier</string>
+    <string name="ui_show">Afficher</string>
+    <string name="ui_generate">Générer</string>
+    <string name="ui_listen">Écouter</string>
+    <string name="ui_search_language">Rechercher une langue</string>
+    <string name="ui_diagnostics">Diagnostic</string>
+    <string name="ui_modality">Mode</string>
+    <string name="ui_source_text">Texte original (saisir ou coller)</string>
+    <string name="ui_remote">Interlocuteur</string>
+    <string name="ui_my_reply">Ma réponse</string>
+    <string name="ui_identify">Identifier la langue du texte</string>
+    <string name="ui_model_center">Langues et modèles</string>
+    <string name="ui_translation_packs">Packs de traduction</string>
+    <string name="ui_check_models">Vérifier les packs</string>
+    <string name="ui_prepare_models">Préparer les langues choisies</string>
+    <string name="ui_start_manual">Démarrer la session manuelle</string>
+    <string name="ui_cancel_operation">Annuler l’opération</string>
+    <string name="ui_encrypted_history">Historique chiffré</string>
+    <string name="ui_save_history">Enregistrer une copie chiffrée</string>
+    <string name="ui_unlock_history">Déverrouiller et lire</string>
+    <string name="ui_open_history">Ouvrir historique chiffré</string>
+    <string name="ui_delete_history">Supprimer l’historique</string>
+    <string name="ui_local_voice">Ma voix</string>
+    <string name="ui_other_voice">Autre voix</string>
+    <string name="ui_stop">Arrêter</string>
+    <string name="ui_transmit">Transmettre</string>
+    <string name="ui_speech_stop">Interrompre la voix synthétique</string>
+    <string name="ui_original">Original</string>
+    <string name="ui_translation">Traduction</string>
+    <string name="ui_import_model">Importer un modèle</string>
+    <string name="ui_remove_model">Supprimer le modèle</string>
+    <string name="ui_open_browser">Ouvrir dans le navigateur</string>
+    <string name="ui_copy_reply">Copier la réponse</string>
+    <string name="ui_preview_reply">Vérifier la voix synthétique</string>
+</resources>

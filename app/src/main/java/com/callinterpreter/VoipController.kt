@@ -59,6 +59,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val telecomMute=AtomicBoolean(false)
         var telecom:TelecomBridge?=null
         val speech=SpeechBuffer();val voiceEpoch=AtomicLong();val voiceLock=Any()
+        var speechTurn:Long?=null
         var voiceJob:Job?=null;var synth:OfflineSpeech?=null
     }
 
@@ -190,6 +191,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                             }
                             if(!isActive)break
                             synchronized(s.voiceLock){
+                                if(s.speech.active() && state.value.turns.lastOrNull()?.id!=s.speechTurn)s.speech.clear()
                                 if(s.txAsrEnabled.get() && !s.muted.get() && !s.telecomMute.get() && !s.speech.active()){
                                     val copy=samples.copyOf();if(s.txAsr.trySend(copy).isFailure)copy.fill(0)
                                 }
@@ -385,12 +387,13 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                     synchronized(s.voiceLock){
                         check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() && !s.telecomMute.get() &&
                             state.value.turns.lastOrNull()?.id==draft.turn)
+                        s.speechTurn=draft.turn
                         s.speech.replace(pcm)
                     }
                 }finally{pcm.fill(0)}
                 update(s){it.copy(voiceStatus="Enviando voz sintetizada al canal propio.")}
                 while(s.speech.active()&&isActive)delay(40)
-                if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Envío terminado.")}
+                if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus=if(it.turns.lastOrNull()?.id==draft.turn)"Envío terminado." else "Envío interrumpido al cambiar el turno.")}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Síntesis no disponible o contexto cambiado. No se envió un nuevo borrador.")}}
             finally{
@@ -401,7 +404,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
     }
     fun stopSpeech(){
         val s=current?:return
-        synchronized(s.voiceLock){s.voiceEpoch.incrementAndGet();s.speech.clear()}
+        synchronized(s.voiceLock){s.voiceEpoch.incrementAndGet();s.speech.clear();s.speechTurn=null}
         s.voiceJob?.cancel();s.voiceJob=null;s.synth?.close()
         update(s){it.copy(voiceBusy=false,voiceStatus="Síntesis detenida; no se puede retirar audio ya enviado.")}
     }

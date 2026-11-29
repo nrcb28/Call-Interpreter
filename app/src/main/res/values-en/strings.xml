@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_back">Back</string>
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_copy">Copy</string>
+    <string name="ui_delete">Delete</string>
+    <string name="ui_hide">Hide</string>
+    <string name="ui_connect">Connect</string>
+    <string name="ui_hangup">Hang up</string>
+    <string name="ui_hangup_clear">Hang up and clear</string>
+    <string name="ui_stop_clear">Stop and clear</string>
+    <string name="ui_download">Download</string>
+    <string name="ui_edit">Edit</string>
+    <string name="ui_show">Show</string>
+    <string name="ui_generate">Generate</string>
+    <string name="ui_listen">Listen</string>
+    <string name="ui_search_language">Find language</string>
+    <string name="ui_diagnostics">Diagnostics</string>
+    <string name="ui_modality">Mode</string>
+    <string name="ui_source_text">Original text (type or paste)</string>
+    <string name="ui_remote">Other speaker</string>
+    <string name="ui_my_reply">My reply</string>
+    <string name="ui_identify">Identify text language</string>
+    <string name="ui_model_center">Language and model center</string>
+    <string name="ui_translation_packs">Translation packs</string>
+    <string name="ui_check_models">Check packs</string>
+    <string name="ui_prepare_models">Prepare selected languages</string>
+    <string name="ui_start_manual">Start manual session</string>
+    <string name="ui_cancel_operation">Cancel operation</string>
+    <string name="ui_encrypted_history">Encrypted history</string>
+    <string name="ui_save_history">Save encrypted copy</string>
+    <string name="ui_unlock_history">Unlock and read</string>
+    <string name="ui_open_history">Open encrypted history</string>
+    <string name="ui_delete_history">Delete history</string>
+    <string name="ui_local_voice">My voice</string>
+    <string name="ui_other_voice">Other voice</string>
+    <string name="ui_stop">Stop</string>
+    <string name="ui_transmit">Transmit</string>
+    <string name="ui_speech_stop">Stop synthesized speech</string>
+    <string name="ui_original">Original</string>
+    <string name="ui_translation">Translation</string>
+    <string name="ui_import_model">Import model</string>
+    <string name="ui_remove_model">Remove model</string>
+    <string name="ui_open_browser">Open in browser</string>
+    <string name="ui_copy_reply">Copy reply</string>
+    <string name="ui_preview_reply">Review synthesized speech</string>
+</resources>

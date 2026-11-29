@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -107,13 +108,13 @@ class LiveInterpreterActivity:ComponentActivity() {
                         OutlinedButton(onClick={startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://alphacephei.com/vosk/models")))}){Text("Catálogo oficial Vosk")}
                         OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         Button(onClick={importModel(source,hash)},enabled=!s.importing&&hash.length==64){Text("Importar ZIP")}
-                    } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text("Retirar modelo")}
+                    } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text(stringResource(R.string.ui_remove_model))}
                     Text("Prepara también los modelos de traducción de ambos idiomas desde el centro de idiomas principal.")
                     Row{Checkbox(consent,{consent=it});Text("Autorizo el micrófono para esta conversación presencial y he informado a los participantes.",modifier=Modifier.padding(top=8.dp))}
                     Button(onClick={start(source,target,consent);consent=false},enabled=ready&&consent&&!s.importing,modifier=Modifier.fillMaxWidth()){Text("Iniciar interpretación continua")}
                 } else {
                     Text("Origen: "+s.source+" → "+s.target)
-                    Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text("Detener y borrar")}
+                    Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_stop_clear))}
                     Text("Puedes ir a Inicio o bloquear la pantalla; Android puede detener el servicio. La notificación permite volver y detener.")
                 }
                 if(s.importing)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -122,15 +123,15 @@ class LiveInterpreterActivity:ComponentActivity() {
                 if(s.dropped>0)Text("Discontinuidades de procesamiento: "+s.dropped,color=MaterialTheme.colorScheme.error)
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(12.dp)){
-                        Text("Original",style=MaterialTheme.typography.labelMedium);Text(turn.original)
-                        Text("Traducción",style=MaterialTheme.typography.labelMedium);Text(turn.translation?:"Procesando…")
+                        Text(stringResource(R.string.ui_original),style=MaterialTheme.typography.labelMedium);Text(turn.original)
+                        Text(stringResource(R.string.ui_translation),style=MaterialTheme.typography.labelMedium);Text(turn.translation?:"Procesando…")
                     }
                 }}
-                OutlinedButton(onClick={finish()}){Text("Volver")}
+                OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
             if(removeConfirm)AlertDialog(onDismissRequest={removeConfirm=false},title={Text("Retirar modelo local")},text={Text("Tendrás que volver a importarlo para usar ASR.")},
                 confirmButton={TextButton(onClick={removeConfirm=false;deleteModel(source)}){Text("Retirar")}},
-                dismissButton={TextButton(onClick={removeConfirm=false}){Text("Cancelar")}})
+                dismissButton={TextButton(onClick={removeConfirm=false}){Text(stringResource(R.string.ui_cancel))}})
         }}
     }
 }

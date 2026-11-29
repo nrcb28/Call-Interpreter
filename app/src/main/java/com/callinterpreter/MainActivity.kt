@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.*
@@ -58,6 +59,7 @@ class MainActivity:ComponentActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!VoipServiceStore.isActive())cacheDir.listFiles()?.filter{it.name.startsWith("ci-tts-")&&it.name.endsWith(".wav")}?.forEach{it.delete()}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
@@ -97,7 +99,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
                 Text(Languages.all.first { it.tag==value }.name+" · "+value)
             }
             DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false; query="" }) {
-                OutlinedTextField(query,{ query=it },label={ Text("Buscar idioma") },singleLine=true,modifier=Modifier.padding(8.dp))
+                OutlinedTextField(query,{ query=it },label={ Text(stringResource(R.string.ui_search_language)) },singleLine=true,modifier=Modifier.padding(8.dp))
                 Languages.all.filter { it.tag in allowed && (it.name.contains(query,true)||it.tag.contains(query,true)) }.forEach { lang ->
                     DropdownMenuItem(text={ Text(lang.name+" · "+lang.tag) },onClick={ onSelect(lang.tag); expanded=false; query="" })
                 }
@@ -125,9 +127,10 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     LaunchedEffect(s.active){if(!s.active){term="";replacement=""}}
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
-        Text("ALPHA · Procesamiento local · Sin historial persistente",style=MaterialTheme.typography.labelMedium)
+        Text("ALPHA · Procesamiento local · Historial opcional cifrado",style=MaterialTheme.typography.labelMedium)
+        Text("Controles principales localizados ES/EN/FR/DE/IT/PT según idioma del sistema; mensajes avanzados todavía en español.",style=MaterialTheme.typography.labelSmall)
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Modalidad",style=MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_modality),style=MaterialTheme.typography.titleMedium)
             Mode.entries.forEach { mode ->
                 Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
@@ -149,7 +152,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 if(showSip){
                     Text("Cliente SIP independiente: sirve sip_lab/public por HTTPS. Sin traducción ni credenciales compartidas.")
                     OutlinedTextField(sipUrl,{sipUrl=it.take(500)},label={Text("URL HTTPS de tu laboratorio")},singleLine=true)
-                    Button(onClick={openSip(sipUrl.trim());showSip=false;sipUrl=""},enabled=runCatching{java.net.URI(sipUrl.trim()).let{it.scheme=="https"&&!it.host.isNullOrBlank()&&it.userInfo==null}}.getOrDefault(false)){Text("Abrir en navegador")}
+                    Button(onClick={openSip(sipUrl.trim());showSip=false;sipUrl=""},enabled=runCatching{java.net.URI(sipUrl.trim()).let{it.scheme=="https"&&!it.host.isNullOrBlank()&&it.userInfo==null}}.getOrDefault(false)){Text(stringResource(R.string.ui_open_browser))}
                 }
             }
         } }
@@ -167,44 +170,44 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         OutlinedButton(onClick={showModels=!showModels}) { Text(if(showModels) "Cerrar centro de idiomas" else "Centro de idiomas y modelos") }
         if(showModels) {
             Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Paquetes de traducción",style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_translation_packs),style=MaterialTheme.typography.titleMedium)
                 Text("El soporte de voz y ASR es independiente. Las descargas usan Internet; traducción sin backend de contenido.")
                 Row { Checkbox(wifiOnly,{wifiOnly=it}); Text("Descargar solo por Wi-Fi",modifier=Modifier.padding(top=12.dp)) }
-                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!s.active&&!s.busy){Text("Preparar idiomas seleccionados")}
+                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!s.active&&!s.busy){Text(stringResource(R.string.ui_prepare_models))}
                 LanguagePicker("Paquete individual",packageTag,{packageTag=it})
                 Text(if(packageTag=="en") "Inglés: base del motor" else when(s.models[packageTag]){true->"Instalado";false->"No instalado";null->"Estado sin comprobar"})
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!s.active&&!s.busy){Text("Descargar")}
-                    OutlinedButton(onClick={vm.delete(packageTag)},enabled=!s.active&&!s.busy&&packageTag!="en"){Text("Eliminar")}
+                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
+                    OutlinedButton(onClick={vm.delete(packageTag)},enabled=!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
                 }
-                OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text("Comprobar paquetes")}
+                OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
             } }
         }
         if(!s.active) {
             Row { Checkbox(consent,{consent=it}); Text("He informado a los participantes y tengo autorización para procesar este texto.",modifier=Modifier.padding(top=8.dp)) }
-            Button(onClick={vm.start(consent)},enabled=consent&&s.mode!=Mode.VOIP&&!s.busy,modifier=Modifier.fillMaxWidth()){Text("Iniciar sesión manual")}
+            Button(onClick={vm.start(consent)},enabled=consent&&s.mode!=Mode.VOIP&&!s.busy,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_start_manual))}
         } else {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick={if(s.paused) vm.resume() else {stopDictation();stopPreview();vm.pause()}}){Text(if(s.paused)"Continuar" else "Pausar")}
-                Button(onClick={stopDictation();stopPreview();vm.end();consent=false;previewText=null}){Text("Detener y borrar")}
+                Button(onClick={stopDictation();stopPreview();vm.end();consent=false;previewText=null}){Text(stringResource(R.string.ui_stop_clear))}
             }
         }
         if(s.mode==Mode.FACE_TO_FACE && s.active && !s.paused) {
             Text("Dictado local breve (Android 12+ compatible). No se utiliza durante llamadas.")
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick={startDictation(Speaker.LOCAL)},enabled=!s.busy){Text("Mi voz")}
-                OutlinedButton(onClick={startDictation(Speaker.REMOTE)},enabled=!s.busy){Text("Otra voz")}
-                TextButton(onClick=stopDictation){Text("Parar")}
+                OutlinedButton(onClick={startDictation(Speaker.LOCAL)},enabled=!s.busy){Text(stringResource(R.string.ui_local_voice))}
+                OutlinedButton(onClick={startDictation(Speaker.REMOTE)},enabled=!s.busy){Text(stringResource(R.string.ui_other_voice))}
+                TextButton(onClick=stopDictation){Text(stringResource(R.string.ui_stop))}
             }
             if(dictationStatus.isNotBlank()) Text(dictationStatus)
         }
-        OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text("Texto original (escribe o pega)")},modifier=Modifier.fillMaxWidth(),minLines=3)
-        OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text("Identificar idioma del texto")}
+        OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text(stringResource(R.string.ui_source_text))},modifier=Modifier.fillMaxWidth(),minLines=3)
+        OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text(stringResource(R.string.ui_identify))}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text("Interlocutor")}
-            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text("Mi respuesta")}
+            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
+            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
         }
-        if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text("Cancelar operación")} }
+        if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text(stringResource(R.string.ui_cancel_operation))} }
         Text(s.message,style=MaterialTheme.typography.bodyMedium)
         if(s.degraded)Text("Ahorro de recursos: destinos secundarios limitados.",color=MaterialTheme.colorScheme.error)
         OutlinedButton(onClick={showGlossary=!showGlossary}){Text("Glosario temporal ("+s.glossary.size+")")}
@@ -226,7 +229,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     HorizontalDivider()
                     Text(tag,style=MaterialTheme.typography.labelMedium)
                     Text(text,style=MaterialTheme.typography.titleMedium)
-                    OutlinedButton(onClick={copy(text)}) {Text("Copiar")}
+                    OutlinedButton(onClick={copy(text)}) {Text(stringResource(R.string.ui_copy))}
                 }
                 if(turn.risks.isNotEmpty()) Text("Revisar: "+turn.risks.joinToString(", "),color=MaterialTheme.colorScheme.error)
             } }
@@ -238,8 +241,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     Text(reply.foreign,style=MaterialTheme.typography.titleMedium)
                     Text(reply.native)
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick={copy(reply.foreign)}){Text("Copiar")}
-                        OutlinedButton(onClick={vm.editReply(reply)}){Text("Editar")}
+                        OutlinedButton(onClick={copy(reply.foreign)}){Text(stringResource(R.string.ui_copy))}
+                        OutlinedButton(onClick={vm.editReply(reply)}){Text(stringResource(R.string.ui_edit))}
                     }
                     if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick={previewText=reply.foreign to s.source}){Text("Previsualizar voz genérica")}
                 } }
@@ -254,7 +257,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 s.notes.forEach{note->Text((if(note.isQuestion)"Pregunta · " else "Extracto · ")+note.language+": "+note.text)}
                 Row{
                     TextButton(onClick={copy(s.notes.joinToString("\\n"){it.language+": "+it.text})}){Text("Copiar extractos")}
-                    TextButton(onClick=vm::clearNotes){Text("Ocultar")}
+                    TextButton(onClick=vm::clearNotes){Text(stringResource(R.string.ui_hide))}
                 }
             }
         }
@@ -284,10 +287,10 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             Text("Historial local opcional",style=MaterialTheme.typography.titleMedium)
             Text("No se guarda automáticamente. Una copia cifrada requiere autorización y desbloqueo.")
             if(s.active&&s.history.isNotEmpty())OutlinedButton(onClick={openHistory(vm.historyText())}){Text("Revisar y guardar copia")}
-            OutlinedButton(onClick={openHistory("")}){Text("Abrir historial cifrado")}
+            OutlinedButton(onClick={openHistory("")}){Text(stringResource(R.string.ui_open_history))}
         }}
         OutlinedButton(onClick=openWhisper){Text("Laboratorio Whisper multilingüe")}
-        Text("Diagnóstico",style=MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.ui_diagnostics),style=MaterialTheme.typography.titleLarge)
         Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
         Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))
         Text("P50/P95 (ms): "+(Latencies.percentile(s.latencies,.5)?.toString()?:"—")+" / "+(Latencies.percentile(s.latencies,.95)?.toString()?:"—"))
@@ -297,7 +300,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     previewText?.let { (text,tag) ->
         AlertDialog(onDismissRequest={previewText=null},title={Text("Escuchar voz genérica")},
             text={Text("Solo para una prueba presencial fuera de llamadas telefónicas. No es tu voz personalizada.")},
-            confirmButton={TextButton(onClick={notice=if(preview(text,tag))"Reproducción local solicitada." else "Voz sin conexión no disponible.";previewText=null}){Text("Escuchar")}},
-            dismissButton={TextButton(onClick={previewText=null}){Text("Cancelar")}})
+            confirmButton={TextButton(onClick={notice=if(preview(text,tag))"Reproducción local solicitada." else "Voz sin conexión no disponible.";previewText=null}){Text(stringResource(R.string.ui_listen))}},
+            dismissButton={TextButton(onClick={previewText=null}){Text(stringResource(R.string.ui_cancel))}})
     }
 }

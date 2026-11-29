@@ -25,3 +25,11 @@ Record actual device/OS/model version and pass/fail; never report planned result
 
 14. Cancelar inicio VoIP antes del handoff, volver desde notificación antigua, intentar retirar un modelo ML Kit mientras hay captura, cambiar idiomas con borrador abierto. Comprobar que no hay reanudación ni resultado obsoleto.
 15. Verificar las alertas de negación para ES/EN/FR/DE/IT/PT con revisión humana. Son indicadores heurísticos, no certificación semántica.
+
+## Gates 0.3
+- WAV PCM16 inválido, longitud máxima, endian, resampling, buffer cancelado, voz sintética solo tras aprobación y anuncio; no audio nuevo tras cancelación local salvo lo ya en cola del transporte.
+- Probar voz genérica y servidor privado ES/EN: token incorrecto, texto editado, cambio de turno, silencio, salida, timeout, cierre de servidor, perfil revocado. Confirmar que no se transmiten referencias vocales y que no existe fallback remoto silencioso.
+- Historial: autenticación cancelada, cambio de credencial, atomicidad, borrado de clave, pérdida de proceso, noBackup y captura de pantalla bloqueada. Confirmar que no hay copia sin acción explícita.
+- ASR TX/RX simultáneo: recursos, eco, separaciones y discontinuidades. Whisper: hashes, modelos multilingües, UTF-8, falta de memoria, modo avión y límites de archivo; native call cancellation not immediate.
+- Core-Telecom: llamada interrumpida por SIM, mute, rutas Bluetooth, CallStyle y finalización sin retención. WebRTC: dos móviles, LAN/STUN, oferta/respuesta/ICE, permiso y salida. SIP: centralita aislada, extensiones internas, registro, rechazo, colgar y TLS; sin PSTN.
+- Probar etiquetas UI en seis locales, RTL, fuentes grandes y TalkBack. No declarar traducción completa hasta traducir estados y mensajes avanzados.

@@ -1,6 +1,6 @@
 # Call Interpreter
 
-Android 10+ · Kotlin / Compose · alpha 0.2.0
+Android 10+ · Kotlin / Compose · alpha 0.3.0
 
 Implementación incremental de la especificación v6.0 (29/11/2026). **No es una versión final ni un marcador telefónico.** Google Teléfono conserva la llamada; Android no concede su audio remoto a esta app.
 
@@ -32,4 +32,12 @@ La edición básica no depende de AICore. Para experimentar con Gemini Nano, usa
 5. El overlay requiere autorización independiente; si Android lo bloquea, utiliza la aplicación.
 
 ## Privacidad
-Sin backend de contenido, sin historial persistente, sin grabaciones persistentes, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable. La copia al portapapeles es voluntaria y se marca sensible; no equivale a borrar el portapapeles al terminar.
+Sin backend de contenido, historial RAM por defecto y copia cifrada opcional, sin grabaciones persistentes, sin lectura de audio celular, sin envío automático. Las descargas de modelos requieren red y decisión explícita. Los participantes deben ser informados y autorizar el tratamiento aplicable. La copia al portapapeles es voluntaria y se marca sensible; no equivale a borrar el portapapeles al terminar.
+
+## Novedades 0.3.0-alpha
+- Voz genérica local y Voice Twin vía servidor privado HTTPS (ES/EN) con autorización exacta, anuncio de síntesis e interrupción en el transporte PCM propio.
+- ASR bidireccional TX/RX y estabilización textual del idioma; laboratorio Whisper multilingüe de archivos con detección acústica.
+- Historial manual cifrado con Keystore y credencial del dispositivo.
+- Recursos de 44 controles principales en seis idiomas; mensajes avanzados pendientes de internacionalizar.
+- Core-Telecom y WebRTC nativo opcionales; laboratorio SIP web para centralita privada. Son experimentales e independientes: WebRTC/SIP todavía no interpretan audio.
+- Opciones Gradle independientes: `-PenableNano=true`, `-PenableWhisper=true`, `-PenableTelecom=true`, `-PenableWebRtc=true`. No se incluyen modelos ni SDK experimentales en la edición básica. Consulta docs/STATUS.md para límites reales y docs/QA.md para validación.
