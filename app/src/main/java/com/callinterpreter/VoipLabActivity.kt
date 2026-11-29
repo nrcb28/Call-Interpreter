@@ -79,8 +79,9 @@ class VoipLabActivity:ComponentActivity() {
             val s by VoipServiceStore.state.collectAsState()
             var endpoint by remember{mutableStateOf("")}
             var code by remember{mutableStateOf("")}
-            var remote by remember{mutableStateOf("en")}
-            var native by remember{mutableStateOf("es")}
+            val prefs=remember{PreferenceStore(this@VoipLabActivity).load()}
+            var remote by remember{mutableStateOf(prefs.source)}
+            var native by remember{mutableStateOf(prefs.native)}
             var consent by remember{mutableStateOf(false)}
             var showCode by remember{mutableStateOf(false)}
             var draft by remember{mutableStateOf<SpokenDraft?>(null)}
@@ -123,6 +124,7 @@ class VoipLabActivity:ComponentActivity() {
                     Button(onClick={connect(endpoint,code,remote,native,consent);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
+                    OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected){Text("Abrir subtítulos grandes/flotantes")}
                     if(s.connected) Text(if(s.muted)"Envío silenciado; usa la notificación para reactivar." else "Envío activo; usa la notificación para silenciar.")
                     Button(onClick={VoipServiceStore.cancelPending();stopService(Intent(this,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_hangup_clear))}
                 }

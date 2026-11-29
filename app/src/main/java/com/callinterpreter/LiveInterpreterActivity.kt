@@ -87,9 +87,10 @@ class LiveInterpreterActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {MaterialTheme {
             val s by LiveStore.state.collectAsState()
-            var source by remember {mutableStateOf("en")}
-            var choice by remember{mutableStateOf(AsrChoice.AUTO)}
-            var target by remember {mutableStateOf("es")}
+            val prefs=remember{PreferenceStore(this@LiveInterpreterActivity).load()}
+            var source by remember {mutableStateOf(prefs.source.takeIf{it in VoskModels.catalog}?: "en")}
+            var choice by remember{mutableStateOf(prefs.asr)}
+            var target by remember {mutableStateOf(prefs.native)}
             var consent by remember {mutableStateOf(false)}
             var hash by remember {mutableStateOf("")}
             var removeConfirm by remember {mutableStateOf(false)}
@@ -121,6 +122,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                     Text("Motor: "+s.engine.name+" · "+(if(s.engine==AsrChoice.WHISPER)"detección acústica" else s.source)+" → "+s.target)
                     Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_stop_clear))}
                     Text("Puedes ir a Inicio o bloquear la pantalla; Android puede detener el servicio. La notificación permite volver y detener.")
+                    OutlinedButton(onClick={startActivity(Intent(this@LiveInterpreterActivity,CaptionActivity::class.java).putExtra("kind","live").putExtra("session",s.session))}){Text("Abrir subtítulos grandes/flotantes")}
                 }
                 if(s.importing)LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(s.status);if(status.isNotBlank())Text(status)

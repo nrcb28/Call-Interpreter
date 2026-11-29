@@ -24,10 +24,15 @@ data class ScreenState(
     val nanoStatus:String="Sin comprobar",val nanoBusy:Boolean=false,val nanoReplies:List<Reply> = emptyList()
 )
 class InterpreterViewModel(app:Application):AndroidViewModel(app) {
-    var state by mutableStateOf(ScreenState()); private set
+    private val preferences=PreferenceStore(app)
+    private val defaults=preferences.load()
+    var state by mutableStateOf(ScreenState(source=defaults.source,native=defaults.native,tone=defaults.tone)); private set
+    fun savePreferences(asr:AsrChoice,large:Boolean){preferences.save(UserPreferences(state.source,state.native,state.tone,asr,large));state=state.copy(message="Preferencias locales guardadas; no se guarda conversación.")}
+    fun resetPreferences(){preferences.clear();if(!state.active){setSource("en");setNative("es");setTone(Tone.NEUTRAL)}}
+    internal fun preferences()=preferences.load()
     private val engine=LocalTranslation()
     private val gate=RevisionGate()
-    private var remoteLanguage=LanguageStabilizer("en")
+    private var remoteLanguage=LanguageStabilizer(state.source)
     fun toggleAutoLanguage(value:Boolean){invalidate();remoteLanguage=LanguageStabilizer(state.source);state=state.copy(autoLanguage=value,languageHint="")}
     private val power=app.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val memory=app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

@@ -112,6 +112,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit) {
     val s=vm.state
     var consent by remember { mutableStateOf(false) }
+    var preferredAsr by remember{mutableStateOf(vm.preferences().asr)}
+    var largeCaptions by remember{mutableStateOf(vm.preferences().largeCaptions)}
     var wifiOnly by remember { mutableStateOf(true) }
     var packageTag by remember { mutableStateOf("es") }
     var secondary by remember { mutableStateOf("fr") }
@@ -292,6 +294,14 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         OutlinedButton(onClick=openWhisper){Text("Laboratorio Whisper multilingüe")}
         OutlinedButton(onClick=openPocket){Text("Voice Twin local · PocketTTS")}
         OutlinedButton(onClick=openCompatibility){Text("Compatibilidad y modelos del dispositivo")}
+        Card{Column(Modifier.padding(12.dp)){
+            Text("Preferencias locales",style=MaterialTheme.typography.titleMedium)
+            Text("Guarda idiomas actuales, tono, motor preferido y tamaño de subtítulos. Nunca texto, credenciales ni autorizaciones.")
+            AsrChoice.entries.forEach{item->Row{RadioButton(preferredAsr==item,{preferredAsr=item});Text(item.name,modifier=Modifier.padding(top=10.dp))}}
+            Row{Checkbox(largeCaptions,{largeCaptions=it});Text("Subtítulos grandes",modifier=Modifier.padding(top=10.dp))}
+            Button(enabled=!s.active,onClick={vm.savePreferences(preferredAsr,largeCaptions)}){Text("Guardar preferencias")}
+            OutlinedButton(enabled=!s.active,onClick={vm.resetPreferences();preferredAsr=AsrChoice.AUTO;largeCaptions=true}){Text("Restablecer preferencias")}
+        }}
         Text(stringResource(R.string.ui_diagnostics),style=MaterialTheme.typography.titleLarge)
         Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
         Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))
