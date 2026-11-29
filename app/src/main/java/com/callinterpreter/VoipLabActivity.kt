@@ -90,6 +90,6 @@ class VoipLabActivity:ComponentActivity() {
             LaunchedEffect(s.session){if(s.session==null && s.status!="Sin llamada")code=""}
         }}
     }
-    override fun onStop(){controller.end("Llamada finalizada al salir de la pantalla.");super.onStop()}
+    override fun onStop(){if(controller.state.value.session!=null)controller.end("Llamada finalizada al salir de la pantalla.");super.onStop()}
     override fun onDestroy(){controller.close();super.onDestroy()}
 }

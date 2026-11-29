@@ -292,7 +292,7 @@ class VoipController(private val context:Context):AutoCloseable {
         s.ws?.cancel();s.mediaJob?.cancel()
         s.rx.cancel();s.playback.cancel();s.asr.cancel()
         s.record.get()?.let{runCatching{it.stop()}}
-        s.track.get()?.let{runCatching{it.pause();it.flush()}}
+        s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}
         s.codec.close()
         s.focus?.let{runCatching{audio.abandonAudioFocusRequest(it)}}
         s.previousMode?.let{if(audio.mode==AudioManager.MODE_IN_COMMUNICATION)runCatching{audio.mode=it}}

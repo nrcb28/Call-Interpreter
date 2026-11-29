@@ -1,0 +1,8 @@
+*.profile
+*.wav
+*.pth
+*.pt
+*.npy
+checkpoints_v2/
+processed/
+__pycache__/

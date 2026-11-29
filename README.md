@@ -13,6 +13,7 @@ Implementación incremental de la especificación v6.0 (29/11/2026). **No es una
 - Laboratorio presencial continuo Vosk (inglés y español), importación local verificada de ZIP, traducción de finales y servicio visible con notificación de detención. Experimental: requiere modelos y pruebas físicas.
 - Dictado breve exclusivamente con el reconocedor local de Android 12+ cuando esté disponible, en modo presencial.
 - TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
+- Laboratorio Voice Twin para PC: alta explícita de voz propia, perfil cifrado y previsualización OpenVoice V2/MeloTTS en seis idiomas candidatos. Requiere modelos externos; sin integración Android/VoIP ni verificación física.
 - Reglas de capacidad, revisiones, alertas numéricas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
 
 ## Compilación

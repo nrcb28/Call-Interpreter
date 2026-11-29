@@ -10,7 +10,7 @@
 | Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
 | ASR streaming / VAD | Laboratorio presencial Vosk en/es con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
 | Segundo plano | Overlay manual de mejor esfuerzo y FGS microphone presencial explícito; notificación de detención, sin reinicio automático; pendiente prueba física |
-| Voice Twin | Política de aprobación y contratos; sin clonación ni envío |
+| Voice Twin | Política de aprobación Android y laboratorio PC OpenVoice V2 con perfil cifrado y preview; modelos externos no probados; sin inyección de voz ni alta Android |
 | IA local generativa | No implementada; plantillas deterministas |
 | Calidad | Pruebas JVM propuestas; no métricas de rendimiento medidas |
 | Publicación | No lista; revisar licencias, Play y RGPD |

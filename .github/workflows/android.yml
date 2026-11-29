@@ -38,3 +38,15 @@ jobs:
           path: |
             core/build/reports/tests/
             app/build/reports/
+  backend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements-test.txt -r voice_twin/requirements-test.txt
+      - run: cd backend && python -m pytest -q
+      - run: cd voice_twin && python -m pytest -q
+      - run: python -m py_compile voice_twin/voice_lab.py
