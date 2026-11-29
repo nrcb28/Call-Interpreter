@@ -71,7 +71,7 @@ class CompatibilityActivity:ComponentActivity(){
     override fun onResume(){super.onResume();scan()}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             val s=snapshot
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)){

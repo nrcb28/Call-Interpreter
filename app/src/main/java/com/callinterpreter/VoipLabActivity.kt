@@ -77,7 +77,7 @@ class VoipLabActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent {MaterialTheme{
+        setContent {InterpreterTheme {
             val s by VoipServiceStore.state.collectAsState()
             var endpoint by remember{mutableStateOf("")}
             var code by remember{mutableStateOf("")}
@@ -107,9 +107,9 @@ class VoipLabActivity:ComponentActivity() {
                 draft=SpokenDraft(session,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text("Llamada propia · laboratorio",style=MaterialTheme.typography.headlineMedium)
-                Text("Dos instancias de Call Interpreter. Relay WSS autogestionado; no Google Teléfono, PSTN ni SIP.")
-                Text("Prototipo experimental de PCM cifrado, no WebRTC ni protocolo auditado. No usar para conversaciones sensibles.")
+                Text("Llamada traducida",style=MaterialTheme.typography.headlineMedium)
+                CallStatePanel(if(s.connected)"Llamada conectada" else if(active)"Conectando…" else "Configura tu llamada",if(s.connected)s.nativeLang+" ↔ "+s.remoteLang+" · "+(if(s.muted)"Micrófono silenciado" else "Micrófono activo") else "Dos instancias · relay WSS propio",s.connected)
+                if(!active)Text("VoIP experimental, sin auditoría independiente. No es Google Teléfono, PSTN ni SIP. No usar para conversaciones sensibles.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(!active){
                     OutlinedTextField(endpoint,{endpoint=it},label={Text("Relay wss://servidor")},singleLine=true,modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(code,{code=it.trim().take(43)},label={Text("Código de invitación de un solo uso")},singleLine=true,
@@ -131,25 +131,26 @@ class VoipLabActivity:ComponentActivity() {
                     Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=consent&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_connect))}
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
-                    OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected){Text("Abrir subtítulos grandes/flotantes")}
+                    OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected,modifier=Modifier.fillMaxWidth()){Text("Abrir subtítulos grandes/flotantes")}
                     if(s.connected) Text(if(s.muted)"Envío silenciado; usa la notificación para reactivar." else "Envío activo; usa la notificación para silenciar.")
-                    Button(onClick={VoipServiceStore.cancelPending();stopService(Intent(this@VoipLabActivity,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_hangup_clear))}
+                    Button(onClick={VoipServiceStore.cancelPending();stopService(Intent(this@VoipLabActivity,VoipSessionService::class.java));code="";consent=false},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(stringResource(R.string.ui_hangup_clear))}
                 }
                 Text(s.status,style=MaterialTheme.typography.titleMedium)
                 Text(s.interpreter);if(notice.isNotEmpty())Text(notice)
                 Text(if(TelecomBridge.included)"Core-Telecom experimental" else "Gestión de audio propia (edición básica)")
                 if(s.telecomRoute.isNotBlank())Text("Ruta Telecom: "+s.telecomRoute)
-                if(s.partial.isNotBlank()){Text("Provisional: "+s.partial);if(s.partialTranslation.isNotBlank())Text("Traducción provisional: "+s.partialTranslation)}
+                if(active)SectionHeading("Interlocutor","Voz recibida · original y traducción")
+                if(s.partial.isNotBlank()){Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.padding(16.dp)){Text("PROVISIONAL",style=MaterialTheme.typography.labelLarge);Text(s.partial);if(s.partialTranslation.isNotBlank())Text(s.partialTranslation,style=MaterialTheme.typography.titleLarge)}}}
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                     Text("Interlocutor · "+(turn.language?:s.remoteLang),style=MaterialTheme.typography.labelMedium)
-                    Text(turn.original.ifBlank{"Traducción directa; original no transcrito."});HorizontalDivider();Text(turn.translation?:turn.translationIssue?:"Procesando…")
+                    Text(turn.original.ifBlank{"Traducción directa; original no transcrito."},color=MaterialTheme.colorScheme.onSurfaceVariant);HorizontalDivider(Modifier.padding(vertical=8.dp));Text(turn.translation?:turn.translationIssue?:"Procesando…",style=MaterialTheme.typography.titleLarge)
                     turn.translationLatencyMs?.let{Text("Procesamiento: "+it+" ms",style=MaterialTheme.typography.labelSmall)}
                 }}}
                 Text(s.localInterpreter,style=MaterialTheme.typography.titleMedium)
                 if(s.localPartial.isNotBlank()){Text("Tú (provisional): "+s.localPartial);if(s.localPartialTranslation.isNotBlank())Text("Traducción provisional: "+s.localPartialTranslation)}
-                s.localTurns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                s.localTurns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){Column(Modifier.padding(12.dp)){
                     Text("Tú · "+s.nativeLang,style=MaterialTheme.typography.labelMedium)
-                    Text(turn.original);HorizontalDivider();Text(turn.translation?:turn.translationIssue?:"Procesando…")
+                    Text(turn.original);HorizontalDivider(Modifier.padding(vertical=8.dp));Text(turn.translation?:turn.translationIssue?:"Procesando…",style=MaterialTheme.typography.titleLarge)
                     turn.translationLatencyMs?.let{Text("Procesamiento: "+it+" ms",style=MaterialTheme.typography.labelSmall)}
                     if(s.connected&&!s.muted&&!s.voiceBusy&&turn.translation!=null&&turn.translation.length<=220&&s.remoteLang in SpokenReply.supportedLanguages){
                         OutlinedButton(onClick={openDraft(turn.translation)}){Text("Revisar y transmitir mi frase traducida")}

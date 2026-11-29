@@ -26,7 +26,7 @@ class WebRtcActivity:ComponentActivity(){
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){status="Revisa el permiso y vuelve a conectar."}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var endpoint by remember{mutableStateOf("")}
             var invite by remember{mutableStateOf("")}
             var stun by remember{mutableStateOf("")}

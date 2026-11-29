@@ -138,7 +138,7 @@ class PocketVoiceActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         ready=models.ready();profile=vault.exists()
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var own by remember{mutableStateOf(false)}
             var approve by remember{mutableStateOf(false)}
             var text by remember{mutableStateOf("Hello, this is a local voice synthesis test.")}

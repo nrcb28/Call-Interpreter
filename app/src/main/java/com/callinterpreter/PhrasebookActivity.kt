@@ -65,7 +65,7 @@ class PhrasebookActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var source by remember{mutableStateOf("es")}
             var target by remember{mutableStateOf("en")}
             var query by remember{mutableStateOf("")}

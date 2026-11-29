@@ -38,7 +38,7 @@ class CaptionActivity:ComponentActivity(){
         else { @Suppress("DEPRECATION") registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         registered=true
         val large=PreferenceStore(this).load().largeCaptions
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             Surface(Modifier.fillMaxSize()){
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if(mini)8.dp else 16.dp),verticalArrangement=Arrangement.Center){
                     Text(speaker,style=MaterialTheme.typography.labelMedium)

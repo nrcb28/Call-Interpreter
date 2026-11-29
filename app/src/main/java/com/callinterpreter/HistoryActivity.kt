@@ -76,7 +76,7 @@ class HistoryActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         source=HistoryHandoff.take();exists=vault.exists()
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var consent by remember{mutableStateOf(false)}
             var deleteConfirm by remember{mutableStateOf(false)}
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),

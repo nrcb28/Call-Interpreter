@@ -102,7 +102,7 @@ class WhisperActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         ready=model.exists()
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             val live by LiveStore.state.collectAsState()
             val voip by VoipServiceStore.state.collectAsState()
             var approved by remember{mutableStateOf(false)}

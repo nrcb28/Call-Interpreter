@@ -99,7 +99,7 @@ class LocalDocumentActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var source by remember{mutableStateOf("en")}
             var target by remember{mutableStateOf("es")}
             var kind by remember{mutableStateOf(LocalDocumentKind.TXT)}

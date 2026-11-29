@@ -85,7 +85,7 @@ class LiveInterpreterActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent {MaterialTheme {
+        setContent {InterpreterTheme {
             val s by LiveStore.state.collectAsState()
             val prefs=remember{PreferenceStore(this@LiveInterpreterActivity).load()}
             var source by remember {mutableStateOf(prefs.source.takeIf{it in VoskModels.catalog}?: "en")}

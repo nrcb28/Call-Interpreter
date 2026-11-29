@@ -84,7 +84,7 @@ class PrivateApiActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent{MaterialTheme{
+        setContent{InterpreterTheme {
             var origin by remember(epoch){mutableStateOf("")}
             var token by remember(epoch){mutableStateOf("")}
             var text by remember(epoch){mutableStateOf("")}
