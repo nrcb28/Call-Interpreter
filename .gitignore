@@ -9,3 +9,6 @@ local.properties
 app/libs/*.aar
 *.onnx
 *.profile
+
+__pycache__/
+.pytest_cache/
