@@ -9,6 +9,7 @@ Implementación incremental de la especificación v6.0 (29/11/2026). **No es una
 - Traducción ML Kit en el dispositivo, catálogo de 30 idiomas, paquetes bajo demanda; hasta tres destinos desde el original.
 - Detección textual de idioma (sugerencia manual), traducción bidireccional por turnos, tres frases bilingües por tono, copia y edición.
 - Panel flotante manual opcional, con permiso de Android y cierre al bloquear pantalla; continuidad de mejor esfuerzo.
+- Dictado breve exclusivamente con el reconocedor local de Android 12+ cuando esté disponible, en modo presencial.
 - TTS genérico offline si hay voz instalada, únicamente previsualización presencial fuera de llamadas.
 - Reglas de capacidad, revisiones, alertas numéricas, política de recursos y autorizaciones de Voice Twin con pruebas JVM.
 

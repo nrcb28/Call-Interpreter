@@ -7,7 +7,8 @@
 | Detección de idioma | Identificación textual; confirmación manual |
 | TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
 | VoIP / SIP / PSTN | No implementado: falta proveedor y adaptador de media |
-| ASR streaming / VAD | No implementado: falta runtime y modelos licenciados |
+| Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
+| ASR streaming / VAD | Contratos PCM y cola acotada; falta runtime y modelos licenciados |
 | Segundo plano | Overlay manual de mejor esfuerzo; no captura continua ni FGS ficticio |
 | Voice Twin | Política de aprobación y contratos; sin clonación ni envío |
 | IA local generativa | No implementada; plantillas deterministas |

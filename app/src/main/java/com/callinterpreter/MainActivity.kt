@@ -1,6 +1,9 @@
 package com.callinterpreter
 
 import android.content.*
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -24,12 +27,39 @@ class MainActivity:ComponentActivity() {
     private val vm:InterpreterViewModel by viewModels()
     private var tts:TextToSpeech?=null
     private var ttsReady=false
+    private var dictationStatus by mutableStateOf("")
+    private var requestedSpeaker:Speaker?=null
+    private val dictation by lazy { LocalDictation(this) }
+    private val audioPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val speaker=requestedSpeaker;requestedSpeaker=null
+        if(allowed && speaker!=null) startDictation(speaker)
+        else dictationStatus="Permiso de micrófono no concedido."
+    }
+    private fun startDictation(speaker:Speaker) {
+        val s=vm.state
+        if(s.mode!=Mode.FACE_TO_FACE || !s.active || s.paused || s.busy) return
+        if(!dictation.available()) {dictationStatus="Reconocimiento local no disponible en este dispositivo.";return}
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+            requestedSpeaker=speaker;audioPermission.launch(Manifest.permission.RECORD_AUDIO);return
+        }
+        val tag=if(speaker==Speaker.LOCAL)s.native else s.source
+        dictation.start(tag,{dictationStatus=it},{result->
+            val current=vm.state
+            if(current.mode==Mode.FACE_TO_FACE && current.active && !current.paused &&
+                current.native==s.native && current.source==s.source) {
+                vm.input(result)
+                dictationStatus="Dictado terminado; revisa el texto antes de traducir."
+            }
+        })
+    }
+    private fun stopDictation() {requestedSpeaker=null;dictation.cancel();dictationStatus=""}
+
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview) } }
+        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus) } }
     }
     private fun overlay() {
         if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
@@ -49,7 +79,7 @@ class MainActivity:ComponentActivity() {
         return engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,"preview")==TextToSpeech.SUCCESS
     }
     private fun stopPreview() { tts?.stop() }
-    override fun onStop() { stopPreview(); super.onStop() }
+    override fun onStop() { stopPreview();stopDictation();super.onStop() }
     override fun onDestroy() { tts?.shutdown(); tts=null; super.onDestroy() }
 }
 
@@ -74,7 +104,7 @@ private fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String) {
     val s=vm.state
     var consent by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(true) }
@@ -89,7 +119,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Modalidad",style=MaterialTheme.typography.titleMedium)
             Mode.entries.forEach { mode ->
-                Row { RadioButton(selected=s.mode==mode,onClick={ vm.setMode(mode); consent=false }); Text(when(mode) {
+                Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
                     Mode.FACE_TO_FACE -> "Presencial · texto manual"
                     Mode.VOIP -> "VoIP · integración pendiente"
@@ -97,13 +127,13 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             }
             Text(when(s.mode) {
                 Mode.PHONE_COMPANION -> "Audio remoto no disponible. No se accede a las llamadas del sistema."
-                Mode.FACE_TO_FACE -> "Solo texto. Reconocimiento continuo pendiente."
+                Mode.FACE_TO_FACE -> "Texto y dictado local breve cuando Android lo permite; no ASR continuo."
                 Mode.VOIP -> "No hay transporte VoIP conectado. No se puede iniciar esta modalidad."
             })
             if(s.mode==Mode.PHONE_COMPANION) OutlinedButton(onClick=openOverlay) { Text("Abrir panel flotante manual") }
         } }
-        LanguagePicker("Idioma del interlocutor",s.source,vm::setSource)
-        LanguagePicker("Mi idioma",s.native,vm::setNative)
+        LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})
+        LanguagePicker("Mi idioma",s.native,{stopDictation();vm.setNative(it)})
         LanguagePicker("Destino adicional (máximo dos)",secondary,{secondary=it})
         OutlinedButton(onClick={ vm.toggleExtra(secondary) }) { Text(if(secondary in s.extra) "Quitar destino" else "Añadir destino") }
         Text("Destinos: "+(listOf(s.native)+s.extra).joinToString(", "))
@@ -132,9 +162,18 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             Button(onClick={vm.start(consent)},enabled=consent&&s.mode!=Mode.VOIP&&!s.busy,modifier=Modifier.fillMaxWidth()){Text("Iniciar sesión manual")}
         } else {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick={if(s.paused) vm.resume() else vm.pause()}){Text(if(s.paused)"Continuar" else "Pausar")}
-                Button(onClick={stopPreview();vm.end();consent=false;previewText=null}){Text("Detener y borrar")}
+                OutlinedButton(onClick={if(s.paused) vm.resume() else {stopDictation();stopPreview();vm.pause()}}){Text(if(s.paused)"Continuar" else "Pausar")}
+                Button(onClick={stopDictation();stopPreview();vm.end();consent=false;previewText=null}){Text("Detener y borrar")}
             }
+        }
+        if(s.mode==Mode.FACE_TO_FACE && s.active && !s.paused) {
+            Text("Dictado local breve (Android 12+ compatible). No se utiliza durante llamadas.")
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick={startDictation(Speaker.LOCAL)},enabled=!s.busy){Text("Mi voz")}
+                OutlinedButton(onClick={startDictation(Speaker.REMOTE)},enabled=!s.busy){Text("Otra voz")}
+                TextButton(onClick=stopDictation){Text("Parar")}
+            }
+            if(dictationStatus.isNotBlank()) Text(dictationStatus)
         }
         OutlinedTextField(value=s.input,onValueChange=vm::input,label={Text("Texto original (escribe o pega)")},modifier=Modifier.fillMaxWidth(),minLines=3)
         OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text("Identificar idioma del texto")}
