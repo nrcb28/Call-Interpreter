@@ -99,3 +99,6 @@ Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada 
 
 ## 0.6.3 — interfaz
 Rediseño de navegación, tema claro/oscuro compartido, acceso directo a modos de llamada, iconografía vectorial, tarjetas diferenciadas para interlocutor/usuario, controles de fin de llamada y ajustes centralizados. No amplía permisos ni modifica protocolos. Revisar visualización en dispositivo, tamaños de fuente y estados de sesión.
+
+## 0.6.4 — permiso de superposición
+La prueba física de 0.6.3 mostró el interruptor de superposición inhabilitado. Android 15+ puede restringir este ajuste tras instalación desde APK; otras políticas del dispositivo también pueden impedirlo. Se añade explicación, acceso explícito a Información de aplicación y al permiso, actualización del estado al volver y alternativa de traducción manual sin superposición. No se concede permiso automáticamente ni se accede al audio celular. La revisión en el dispositivo del usuario sigue pendiente.

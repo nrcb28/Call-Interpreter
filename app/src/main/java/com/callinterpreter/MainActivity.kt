@@ -34,6 +34,10 @@ class MainActivity:ComponentActivity() {
     private var ttsReady=false
     private var dictationStatus by mutableStateOf("")
     private var requestedSpeaker:Speaker?=null
+    private var overlayAllowed by mutableStateOf(false)
+    private var overlayHelp by mutableStateOf(false)
+    private var overlayNotice by mutableStateOf("")
+    private var manualFallbackRequest by mutableIntStateOf(0)
     private val dictation by lazy { LocalDictation(this) }
     private val audioPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val speaker=requestedSpeaker;requestedSpeaker=null
@@ -67,11 +71,37 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))}) } }
+        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest)
+            if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
+                {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
+                {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
+        } }
     }
     private fun overlay() {
-        if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
-        else startService(Intent(this,ManualOverlayService::class.java))
+        overlayAllowed=Settings.canDrawOverlays(this)
+        overlayNotice=""
+        if(!overlayAllowed){overlayHelp=true;return}
+        try{startService(Intent(this,ManualOverlayService::class.java))}
+        catch(e:RuntimeException){overlayNotice="Android no permitió abrir el panel. Puedes usar el traductor manual sin este permiso.";overlayHelp=true}
+    }
+    private fun openOverlaySettings(action:String){
+        try{
+            startActivity(Intent(action,Uri.parse("package:"+packageName)))
+            overlayHelp=false
+        }catch(e:RuntimeException){
+            overlayNotice="No se pudo abrir esta pantalla. Busca Call Interpreter en Ajustes → Aplicaciones."
+        }
+    }
+    private fun manualFallback(){
+        overlayHelp=false
+        stopDictation();stopPreview()
+        // Do not discard an active session just to navigate to the workspace.
+        if(!vm.state.active&&vm.state.mode!=Mode.PHONE_COMPANION){
+            val input=vm.state.input
+            vm.setMode(Mode.PHONE_COMPANION)
+            if(input.isNotBlank())vm.input(input)
+        }
+        manualFallbackRequest++
     }
     private fun copy(text:String) {
         val clip=ClipData.newPlainText("Call Interpreter",text)
@@ -87,9 +117,31 @@ class MainActivity:ComponentActivity() {
         return engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,"preview")==TextToSpeech.SUCCESS
     }
     private fun stopPreview() { tts?.stop() }
-    override fun onResume(){super.onResume();vm.setVisible(true)}
+    override fun onResume(){super.onResume();overlayAllowed=Settings.canDrawOverlays(this);vm.setVisible(true)}
     override fun onStop() {vm.setVisible(false);stopPreview();stopDictation();super.onStop() }
     override fun onDestroy() { tts?.shutdown(); tts=null; super.onDestroy() }
+}
+
+@Composable
+private fun OverlayPermissionHelp(notice:String,onDismiss:()->Unit,onAppInfo:()->Unit,onPermission:()->Unit,onManual:()->Unit){
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={Text("Panel flotante no disponible")},
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Android requiere autorización expresa para mostrar el panel sobre otras aplicaciones.")
+            if(android.os.Build.VERSION.SDK_INT>=35){
+                Text("En Android 15 o posterior, los APK instalados desde archivos pueden tener este ajuste restringido.")
+                Text("Si el interruptor aparece en gris, abre Información de la aplicación. En el menú de tres puntos, revisa si aparece «Permitir ajustes restringidos». Concédelo solo si confías en esta aplicación y deseas usar el panel.")
+                OutlinedButton(onClick=onAppInfo,modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
+            }
+            Text("Después, revisa el permiso «Mostrar sobre otras aplicaciones». Si el dispositivo lo impide, usa el traductor manual o la pantalla dividida cuando Android lo permita. No hace falta desactivar Play Protect.")
+            OutlinedButton(onClick=onPermission,modifier=Modifier.fillMaxWidth()){Text("Abrir permiso de superposición")}
+            if(notice.isNotBlank())Text(notice,color=MaterialTheme.colorScheme.error)
+            Text("El panel solo traduce texto introducido manualmente. No accede al audio de Google Teléfono.",style=MaterialTheme.typography.bodySmall)
+        }},
+        confirmButton={TextButton(onClick=onManual){Text("Usar sin permiso")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Cerrar")}}
+    )
 }
 
 @Composable
@@ -113,9 +165,10 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int) {
     val s=vm.state
     var page by rememberSaveable { mutableIntStateOf(if(s.input.isNotBlank())1 else 0) }
+    LaunchedEffect(manualFallbackRequest){if(manualFallbackRequest>0)page=1}
     var consent by remember { mutableStateOf(false) }
     var preferredAsr by remember{mutableStateOf(vm.preferences().asr)}
     var largeCaptions by remember{mutableStateOf(vm.preferences().largeCaptions)}
@@ -152,7 +205,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             SectionHeading("Conversaciones","Elige la modalidad que necesitas")
             if(!BuildConfig.STRICT_OFFLINE)FeatureTile("Llamada traducida","VoIP propia · subtítulos en ambos idiomas",R.drawable.ic_ci_call,openVoip)
             FeatureTile("Interpretación presencial","Reconocimiento continuo en el dispositivo",R.drawable.ic_ci_mic,openLive)
-            FeatureTile("Google Teléfono","Panel manual; no captura el audio de llamadas",R.drawable.ic_ci_translate,openOverlay)
+            FeatureTile("Google Teléfono",if(overlayAllowed)"Panel manual disponible · sin captura de llamadas" else "Panel manual · permiso pendiente o restringido",R.drawable.ic_ci_translate,openOverlay)
             SectionHeading("Sin conexión","Herramientas disponibles según tu edición y modelos")
             FeatureTile("Frases esenciales","Repertorio integrado en seis idiomas",R.drawable.ic_ci_translate,openPhrases)
             FeatureTile("Documentos y subtítulos","Traduce archivos TXT y SRT",R.drawable.ic_ci_file,openDocuments)

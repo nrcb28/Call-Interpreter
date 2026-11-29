@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.text.Editable
 import android.widget.*
 import com.callinterpreter.core.Languages
+import com.callinterpreter.core.OfflinePhrases
 import kotlinx.coroutines.*
 
 /** Best-effort manual overlay. No microphone, telephony capture, or foreground-service claim. */
@@ -80,7 +81,7 @@ class ManualOverlayService:Service() {
             job?.cancel();val epoch=++generation;result.text="";status.text="Procesando…"
             job=scope.launch {
                 try {
-                    val output=withTimeoutOrNull(6000){engine.translate(input,a,b)}
+                    val output=OfflinePhrases.exact(input,a,b)?:withTimeoutOrNull(6000){engine.translate(input,a,b)}
                     if(epoch==generation&&consent.isChecked&&Settings.canDrawOverlays(this@ManualOverlayService)){
                         result.text=output.orEmpty();status.text=if(output==null)"Tiempo de espera agotado." else "Traducción local · "+b
                     }

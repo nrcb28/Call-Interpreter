@@ -72,3 +72,5 @@ APK profiles compile independently in `.github/workflows/full-apk.yml`; experime
 
 ## 0.6.3 — interface refresh
 A four-tab dashboard (Home, Translate, Tools, Settings), a shared light/dark Material 3 palette, new app icon and feature tiles, dedicated bilingual call status and caption cards, explicit hang-up coloring, and separated settings. Local/consent/security behavior retained; no additional permissions. Pending CI and device UI review.
+
+0.6.4: permission-aware manual overlay onboarding for Android 15+, app-info and overlay settings links, refresh on return, and manual translator fallback without special permission. No automatic grant, bypass or new permissions. Overlay supports exact bundled phrase matches without ML Kit packs.
