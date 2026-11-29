@@ -44,3 +44,10 @@ Sin backend de contenido, historial RAM por defecto y copia cifrada opcional, si
 
 ### Voice Twin local experimental
 La variante opcional PocketTTS permite inscribir una referencia de voz propia cifrada, previsualizarla y seleccionarla al aprobar un mensaje inglés en una llamada propia. Consulta [requisitos del motor y modelos](docs/POCKET.md). No se incluye un modelo en el APK base; requiere validación Android y física.
+
+## 0.4.0-alpha — estabilidad y compatibilidad
+- Edición Lite (`gradle -PenableVosk=false :app:assembleDebug`): excluye Vosk/JNA y sus modelos de reconocimiento continuo; conserva texto, dictado Android cuando esté disponible y llamada PCM propia con voz humana/síntesis según proveedor. No garantiza ausencia de otras bibliotecas nativas (ML Kit).
+- Centro de compatibilidad: API, ABI, página de memoria, recursos, permisos, motores incluidos y disponibilidad de archivos/modelos. No inicia grabaciones ni descargas.
+- Audio cancelable, acciones de notificación vinculadas a sesión, reinicio ASR tras pérdidas y diagnóstico dBFS. Redacción manual de mensajes bilingües en VoIP.
+- Síntesis genérica: 9 idiomas candidatos con anuncio; OpenVoice privado: 6 candidatos, modelos y licencias sujetos a validación; PocketTTS local: inglés.
+- CI: comprobación base/Lite, inspección ELF y ZIP 16 KiB, smoke tests instrumentados API 29/35 bajo ejecución manual. No es una certificación de compatibilidad; consulta [estado](docs/STATUS.md).

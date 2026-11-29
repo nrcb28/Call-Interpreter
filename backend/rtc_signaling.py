@@ -88,7 +88,7 @@ async def endpoint(ws):
     async def writer():
         while True:
             msg=await peer.queue.get()
-            await peer.ws.send_text(msg)
+            await asyncio.wait_for(peer.ws.send_text(msg),timeout=5)
             if msg=='{"type":"peer_left"}':
                 await peer.ws.close(code=1000);return
     async def reader():

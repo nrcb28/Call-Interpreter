@@ -1,4 +1,4 @@
-# Estado de implementación — 0.3.0-alpha
+# Estado de implementación — 0.4.0-alpha
 
 Estados: «código» significa implementación publicada, no aceptación funcional. «Laboratorio» significa integración experimental separada. No se ha compilado el APK completo en el entorno de trabajo ni se dispone de pruebas físicas confirmadas.
 
@@ -9,9 +9,9 @@ Estados: «código» significa implementación publicada, no aceptación funcion
 | Idioma dinámico | Identificación textual estabilizada, corrección manual; no detección acústica continua |
 | ASR | Vosk, 15 modelos candidatos; pistas TX/RX independientes en relay propio; modelos y rendimiento pendientes |
 | Whisper | Laboratorio JNI opcional, archivo WAV autorizado de hasta 20 s; no streaming |
-| Voz genérica | TTS local ES/EN, confirmación y divulgación audible en TX propio; pruebas entre dispositivos pendientes |
+| Voz genérica | TTS local en 9 idiomas candidatos, confirmación y divulgación audible en TX propio; requiere voces instaladas y pruebas |
 | Voice Twin local | PocketTTS inglés opcional, referencia propia cifrada, credencial y aprobación en TX; sin validar AAR, modelo ni dispositivo |
-| Voice Twin privado | OpenVoice/MeloTTS en PC propio, HTTPS opcional, ES/EN, sin subida de referencias desde Android; pendiente E2E |
+| Voice Twin privado | OpenVoice/MeloTTS en PC propio, HTTPS opcional, 6 idiomas candidatos, sin subida de referencias desde Android; pendiente E2E |
 | VoIP | Relay WSS PCM propio, servicio visible, ASR bidireccional y síntesis aprobada; no PSTN |
 | Core-Telecom | Adaptador opcional para llamadas salientes propias; no retención ni llamadas entrantes |
 | WebRTC | Laboratorio audio humano nativo y señalización; sin adaptación ASR/TTS ni TURN |
@@ -19,10 +19,12 @@ Estados: «código» significa implementación publicada, no aceptación funcion
 | IA local | Gemini Nano opcional; edición base con plantillas, sin respuesta autónoma |
 | Historial | Instantánea textual voluntaria AES-GCM/Keystore; no guardado automático ni audio |
 | Internacionalización | 44 controles en ES/EN/FR/DE/IT/PT; traducción integral pendiente |
-| Calidad | 11 comprobaciones aisladas del núcleo SpeechFrames superadas; CI integral y dispositivos pendientes |
+| Calidad | En 0.4: 18 comprobaciones aisladas de StreamContinuity/AudioLevel con Kotlin y 2 pruebas pytest del inspector ELF (fuentes con hashes cotejados); CI integral y dispositivos pendientes |
 | Publicación | Alpha no lista para producción; auditorías, licencias y Play pendientes |
 
 No introducir permisos privilegiados ni soluciones de accesibilidad para interceptar llamadas. No simular capacidades de audio. Los objetivos p95/RTF son metas, no resultados. No se incluyen pesos de modelos ni credenciales.
+
+| Compatibilidad | Edición Lite sin Vosk/JNA, centro de diagnóstico, inspección 16 KiB y smoke tests API 29/35 configurados; APK no verificado |
 
 ## Puerta de entrega
 1. Compilar APK base y cada variante opcional (Gemini Nano, Whisper, Core-Telecom, WebRTC, PocketTTS), ejecutar pruebas, lint y auditar manifiesto combinado.
@@ -69,3 +71,9 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 
 ### PocketTTS (0.3.0-alpha)
 Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada con Keystore y desbloqueo por credencial, previsualización y selección explícita del proveedor local en el TX de llamadas propias. El código está integrado; no se ha compilado ni probado con el AAR/modelo en Android físico. Sin acceso a llamadas celulares ni respuesta autónoma.
+
+## 0.4 — estabilidad y compatibilidad
+- Lectura/escritura cancelable, timeout de espera VoIP, limitación de escritura en relay, acciones de notificación por sesión y protección contra resultados obsoletos del overlay.
+- ASR con secuencias, reinicio al detectar discontinuidad, traducciones omitidas marcadas, dBFS de entrada. Las pérdidas son eventos y no necesariamente paquetes únicos.
+- Redacción manual, revisión y síntesis por proveedor; voz genérica en 9 candidatos (en/es/fr/de/it/pt/zh-Hans/ja/ko), OpenVoice privado en 6 (en/es/fr/zh-Hans/ja/ko), PocketTTS inglés. Disponibilidad de voces/modelos no comprobada físicamente.
+- Edición Lite sin Vosk/JNA, pantalla de compatibilidad, pruebas instrumentadas Android API 29 y 35 y control de alineación ELF/ZIP. La presencia de un motor no certifica que funcione. No se ha compilado Android aquí.

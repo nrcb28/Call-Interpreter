@@ -12,3 +12,6 @@ Seguridad: TLS normal sin excepciones, invitación aleatoria de 256 bits, autent
 
 ### Salida sintetizada (experimental)
 En ES/EN puede revisarse y editarse una sugerencia de voz genérica local. La confirmación explícita incluye aviso al interlocutor, que también se lee en voz alta. El texto se convierte a WAV PCM16 temporal, se normaliza a 16 kHz, y se sustituye el TX humano sin reproducir por altavoz. La cola se limita a 20 s, se limpia al cancelar/silenciar/colgar/salir de Activity. El audio previamente enviado no se puede retirar. No es clonación vocal ni inyección en telefonía del sistema. Validar proveedores TTS, tráfico y temporales antes de uso real.
+
+## 0.4 draft and stream changes
+Manual drafts can be written in the user's language, translated locally and reviewed before transmission even when no ASR suggestion exists. Generic TTS candidates: EN/ES/FR/DE/IT/PT/ZH-Hans/JA/KO (installed offline voices required); private OpenVoice candidates: EN/ES/FR/ZH-Hans/JA/KO. PocketTTS remains English. Never send without approval. Frame sequence gaps reset ASR; omitted translations are explicitly marked. dBFS is uncalibrated relative level, not physical sound pressure. All new Android paths require device verification.

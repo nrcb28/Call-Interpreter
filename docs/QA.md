@@ -35,3 +35,10 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - Probar etiquetas UI en seis locales, RTL, fuentes grandes y TalkBack. No declarar traducción completa hasta traducir estados y mensajes avanzados.
 
 - [ ] PocketTTS: instalación del AAR y modelo verificado, inscripción visible, credencial incorrecta/cancelada/caducada, eliminación de referencia, síntesis inglesa, privacidad sin red, cancelación nativa, envío TX con divulgación y retorno a voz humana. Ejecutar en dispositivos físicos con límites de memoria y térmicos.
+
+## 0.4 acceptance gates
+- Build base and Lite independently, including Lint and JVM tests. Run emulator-smoke API 29/35 manually. Test 16 KiB on a suitable emulator/device; ELF and ZIP checks alone do not prove runtime compatibility. Optional native variants still need independent alignment audits.
+- Test cancellation during capture, playback, connection setup, and authentication. Old notifications must not stop or mute a new session. Test repeated start/stop, rapid language edits and overlay revocation.
+- Simulate loss, duplicates, queue overflow and rapid turn changes. Check ASR resets and no perpetually pending translations. Measure end-to-end delay, memory and thermal behavior under load.
+- Validate manual drafts without ASR suggestions, stale session/turn rejection, provider/locale switching and review of translated text. Confirm disclosure, stop and no hidden fallback for each installed voice. Test Chinese locale matching and the six OpenVoice candidates separately.
+- Local results in 0.4: 18 assertions for StreamContinuity/AudioLevel compiled with Kotlin; 2 pytest cases for ELF parser, source blob hashes matched. No Android instrumentation/CI result claimed.

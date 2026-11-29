@@ -89,12 +89,12 @@ async def writer(peer: Peer) -> None:
     while True:
         packet = await peer.queue.get()
         if isinstance(packet, str):
-            await peer.ws.send_text(packet)
+            await asyncio.wait_for(peer.ws.send_text(packet), timeout=5)
             if packet == "peer_left":
                 await peer.ws.close(code=1000)
                 return
         else:
-            await peer.ws.send_bytes(packet)
+            await asyncio.wait_for(peer.ws.send_bytes(packet), timeout=5)
 
 async def reader(room: Room, peer: Peer) -> None:
     deadline = time.monotonic() + MAX_LIFETIME
@@ -143,7 +143,7 @@ async def endpoint(ws: WebSocket) -> None:
         for task in done:
             try:
                 task.result()
-            except (WebSocketDisconnect, RuntimeError, OSError):
+            except (WebSocketDisconnect, RuntimeError, OSError, asyncio.TimeoutError):
                 pass
     finally:
         for task in tasks:
