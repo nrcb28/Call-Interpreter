@@ -1,0 +1,4 @@
+<resources>
+    <string name="native_caption_service_name">Call Interpreter · legendas experimentais</string>
+    <string name="native_caption_service_description">Teste voluntário de tradução local das legendas do Android System Intelligence. Inativo até iniciar uma sessão visível durante uma chamada; não lê outras aplicações nem executa ações no ecrã.</string>
+</resources>
