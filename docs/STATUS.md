@@ -36,3 +36,6 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Llamada propia: servicio de micrófono visible iniciado desde Activity autorizada, invitación efímera en RAM, acciones de silencio y colgar desde notificación; sin reinicio automático ni Core-Telecom. Pruebas de bloqueo y continuidad pendientes.
 
 - Hardening 0.2: cancelación de inicio VoIP pendiente, acciones de servicio antiguas, bloqueo de cambios de modelos durante audio propio y alertas heurísticas de negación en seis idiomas. El motor local de borradores no se ejecuta en segundo plano.
+
+## 0.3 — salida vocal propia
+- Android TTS offline genérico ES/EN, confirmación por texto/turno, anuncio audible y sustitución temporal de PCM TX solo en VoIP propio. Interrupción en UI, silencio y salida de Activity; sintetización no disponible en Google Teléfono. Pendiente validación con dos teléfonos. No es Voice Twin personalizado.

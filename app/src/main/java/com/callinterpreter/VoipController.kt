@@ -29,7 +29,8 @@ data class VoipState(
     val interpreter:String="Sin ASR",val partial:String="",val turns:List<LiveTurn> = emptyList(),
     val replies:List<Reply> = emptyList(),val muted:Boolean=false,
     val droppedTx:Long=0,val droppedRx:Long=0,
-    val remoteLang:String="en",val nativeLang:String="es"
+    val remoteLang:String="en",val nativeLang:String="es",
+    val voiceStatus:String="",val voiceBusy:Boolean=false
 )
 
 /** Experimental app-to-app transport, owned by a visible foreground service. Never operates on a cellular call. */
@@ -52,6 +53,8 @@ class VoipController(private val context:Context):AutoCloseable {
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
         var ws:WebSocket?=null;var mediaJob:Job?=null
         var focus:AudioFocusRequest?=null;var previousMode:Int?=null
+        val speech=SpeechBuffer();val voiceEpoch=AtomicLong();val voiceLock=Any()
+        var voiceJob:Job?=null;var synth:OfflineSpeech?=null
     }
 
     private fun update(s:Session,transform:(VoipState)->VoipState) {
@@ -172,14 +175,22 @@ class VoipController(private val context:Context):AutoCloseable {
                                 offset+=n
                             }
                             if(!isActive)break
-                            val pcm=ByteArray(640)
-                            if(!s.muted.get())ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
-                            samples.fill(0)
-                            val packet=try{s.codec.seal(pcm)}finally{pcm.fill(0)}
-                            val ws=s.ws ?: error("No transport")
-                            if(ws.queueSize()>32_000L)s.droppedTx.incrementAndGet()
-                            else check(ws.send(packet.toByteString()))
-                            packet.fill(0)
+                            synchronized(s.voiceLock){
+                                val pcm=if(s.muted.get())ByteArray(640) else s.speech.next() ?: ByteArray(640).also{
+                                    ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
+                                }
+                                samples.fill(0)
+                                try{
+                                    if(current===s){
+                                        val packet=s.codec.seal(pcm)
+                                        try{
+                                            val ws=s.ws ?: error("No transport")
+                                            if(ws.queueSize()>32_000L)s.droppedTx.incrementAndGet()
+                                            else check(ws.send(packet.toByteString()))
+                                        }finally{packet.fill(0)}
+                                    }
+                                }finally{pcm.fill(0)}
+                            }
                         }
                     } finally {samples.fill(0)}
                 }
@@ -283,18 +294,56 @@ class VoipController(private val context:Context):AutoCloseable {
         }
     }
 
+    fun speakApproved(draft:SpokenDraft){
+        val s=current?:return
+        val st=state.value
+        if(!st.connected||st.muted||st.session!=draft.session||draft.language!=s.remoteLang||
+            st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
+        val disclosed=SpokenReply.disclosedText(draft)?:return
+        val epoch=s.voiceEpoch.incrementAndGet()
+        update(s){it.copy(voiceBusy=true,voiceStatus="Preparando voz genérica local…")}
+        s.voiceJob=scope.launch{
+            val engine=OfflineSpeech(context);s.synth=engine
+            try{
+                val pcm=engine.render(disclosed,draft.language)
+                try{
+                    synchronized(s.voiceLock){
+                        check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() &&
+                            state.value.turns.lastOrNull()?.id==draft.turn)
+                        s.speech.replace(pcm)
+                    }
+                }finally{pcm.fill(0)}
+                update(s){it.copy(voiceStatus="Enviando voz sintetizada al canal propio.")}
+                while(s.speech.active()&&isActive)delay(40)
+                if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Envío terminado.")}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Síntesis no disponible o contexto cambiado. No se envió un nuevo borrador.")}}
+            finally{
+                engine.close();if(s.synth===engine)s.synth=null
+                if(s.voiceEpoch.get()==epoch)update(s){it.copy(voiceBusy=false)}
+            }
+        }
+    }
+    fun stopSpeech(){
+        val s=current?:return
+        synchronized(s.voiceLock){s.voiceEpoch.incrementAndGet();s.speech.clear()}
+        s.voiceJob?.cancel();s.voiceJob=null;s.synth?.close()
+        update(s){it.copy(voiceBusy=false,voiceStatus="Síntesis detenida; no se puede retirar audio ya enviado.")}
+    }
     fun toggleMute() {
         val s=current ?: return
-        val muted=!s.muted.get();s.muted.set(muted);update(s){it.copy(muted=muted)}
+        val muted=!s.muted.get();s.muted.set(muted);if(muted)stopSpeech();update(s){it.copy(muted=muted)}
     }
     fun end(message:String="Llamada finalizada; contenido eliminado.") {
-        val s=current;current=null;mutable.value=VoipState(status=message)
+        val s=current
+        if(s!=null)stopSpeech()
+        current=null;mutable.value=VoipState(status=message)
         if(s==null)return
         s.ws?.cancel();s.mediaJob?.cancel()
         s.rx.cancel();s.playback.cancel();s.asr.cancel()
         s.record.get()?.let{runCatching{it.stop()}}
         s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}
-        s.codec.close()
+        synchronized(s.voiceLock){s.codec.close()}
         s.focus?.let{runCatching{audio.abandonAudioFocusRequest(it)}}
         s.previousMode?.let{if(audio.mode==AudioManager.MODE_IN_COMMUNICATION)runCatching{audio.mode=it}}
     }

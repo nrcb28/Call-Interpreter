@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.RoomInvite
+import com.callinterpreter.core.SpokenDraft
+import com.callinterpreter.core.SpokenReply
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
@@ -61,6 +63,9 @@ class VoipLabActivity:ComponentActivity() {
             var native by remember{mutableStateOf("es")}
             var consent by remember{mutableStateOf(false)}
             var showCode by remember{mutableStateOf(false)}
+            var draft by remember{mutableStateOf<SpokenDraft?>(null)}
+            var spokenText by remember{mutableStateOf("")}
+            var disclosed by remember{mutableStateOf(false)}
             val active=s.session!=null
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Llamada propia · laboratorio",style=MaterialTheme.typography.headlineMedium)
@@ -97,12 +102,32 @@ class VoipLabActivity:ComponentActivity() {
                     Text("Sugerencias bilingües · no se envían automáticamente",style=MaterialTheme.typography.titleMedium)
                     s.replies.forEach{reply->Card{Column(Modifier.padding(12.dp)){
                         Text(reply.foreign);Text(reply.native);OutlinedButton(onClick={copy(reply.foreign)}){Text("Copiar respuesta")}
+                        if(s.connected&&!s.muted&&!s.voiceBusy&&s.remoteLang in setOf("en","es"))OutlinedButton(onClick={
+                            spokenText=reply.foreign.take(220);disclosed=false;draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
+                        }){Text("Revisar envío con voz genérica")}
                     }}}
                 }
+                if(s.voiceStatus.isNotBlank())Text(s.voiceStatus)
+                if(s.voiceBusy)OutlinedButton(onClick=VoipServiceStore::stopSpeech){Text("Interrumpir voz sintetizada")}
                 Text("Discontinuidades TX: "+s.droppedTx+" · RX: "+s.droppedRx)
                 OutlinedButton(onClick={finish()}){Text("Volver")}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
+            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false}
+            draft?.let{pending->
+                AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false},
+                    title={Text("Autorizar mensaje sintetizado")},
+                    text={Column{
+                        Text("Voz genérica, no clonada. Se anunciará al interlocutor y sustituirá temporalmente el envío humano.")
+                        OutlinedTextField(spokenText,{spokenText=it.take(220)},label={Text("Texto exacto a transmitir")})
+                        Text(SpokenReply.disclosedText(pending.copy(text=spokenText))?:"Texto no válido.")
+                        Row{Checkbox(disclosed,{disclosed=it});Text("He informado al interlocutor y apruebo este texto.")}
+                    }},
+                    confirmButton={TextButton(enabled=disclosed&&SpokenReply.disclosedText(pending.copy(text=spokenText))!=null,
+                        onClick={if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))VoipServiceStore.speak(pending.copy(text=spokenText));draft=null;spokenText="";disclosed=false}){Text("Transmitir")}},
+                    dismissButton={TextButton(onClick={draft=null;spokenText="";disclosed=false}){Text("Cancelar")}})
+            }
         }}
     }
+    override fun onStop(){VoipServiceStore.stopSpeech();super.onStop()}
 }

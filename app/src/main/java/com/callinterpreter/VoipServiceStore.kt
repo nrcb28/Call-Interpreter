@@ -4,6 +4,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import com.callinterpreter.core.SpokenDraft
 
 /** A process-only handoff from a visible, explicitly authorized Activity to its service.
  * No invite, endpoint or conversation is put into a persisted Intent or SavedState.
@@ -15,6 +16,10 @@ object VoipServiceStore {
     val state=mutable.asStateFlow()
     private var owner:String?=null
     private var pending:VoipStart?=null
+    private var voice:( (SpokenDraft?)->Unit )?=null
+    @Synchronized internal fun setVoice(id:String,handler:(SpokenDraft?)->Unit){if(owner==id)voice=handler}
+    @Synchronized fun speak(draft:SpokenDraft){if(mutable.value.session==draft.session)voice?.invoke(draft)}
+    @Synchronized fun stopSpeech(){voice?.invoke(null)}
     @Synchronized fun isActive()=owner!=null
     @Synchronized internal fun reserve(endpoint:String,invite:String,remote:String,native:String):String? {
         if(owner!=null || LiveStore.state.value.session!=null || LiveStore.state.value.importing)return null
@@ -38,6 +43,6 @@ object VoipServiceStore {
     @Synchronized internal fun publish(id:String,state:VoipState){if(owner==id)mutable.value=state}
     @Synchronized internal fun finish(id:String,status:String){
         if(owner!=id)return
-        owner=null;pending=null;mutable.value=VoipState(status=status)
+        owner=null;pending=null;voice=null;mutable.value=VoipState(status=status)
     }
 }
