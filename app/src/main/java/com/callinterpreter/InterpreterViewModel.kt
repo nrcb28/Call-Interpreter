@@ -165,6 +165,8 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             val flags=mutableSetOf<String>()
             for(target in targets) {
                 try {
+                    val exact=if(from!=target&&snapshot.glossary.none{it.from==from&&it.to==target})OfflinePhrases.exact(original,from,target)else null
+                    if(exact!=null){outputs[target]=exact;flags.add("PHRASEBOOK_EXACT:"+target);flags+=LinguisticRisk.flags(original,exact,from,target);continue}
                     val protected=Glossary.protect(original,from,target,snapshot.glossary)
                     val attempt=withTimeoutOrNull(6000){engine.translate(protected.text,from,target)}
                     if(attempt==null){flags.add("TIMEOUT:"+target);continue}
@@ -189,10 +191,18 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
                 val replies=mutableListOf<Reply>()
                 for((intent,english) in ContextualReplies.english(listOfNotNull(original,outputs[snapshot.native]).joinToString("\n"),snapshot.tone)) {
                     try {
-                        val foreign=withTimeoutOrNull(2500){engine.translate(english,"en",from)}?:continue
-                        val native=withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.native)}?:continue
+                        val foreign=OfflinePhrases.exact(english,"en",from)?:withTimeoutOrNull(2500){engine.translate(english,"en",from)}?:continue
+                        val native=OfflinePhrases.exact(english,"en",snapshot.native)?:withTimeoutOrNull(2500){engine.translate(english,"en",snapshot.native)}?:continue
                         replies.add(Reply(foreign,native,intent))
                     } catch(e:CancellationException) { throw e } catch(e:Exception) { /* unavailable model */ }
+                }
+                if(replies.size<3){
+                    for(english in listOf("Could you repeat that?","Please speak more slowly.","I need to check first.")){
+                        if(replies.size>=3)break
+                        val foreign=OfflinePhrases.exact(english,"en",from)?:continue
+                        val native=OfflinePhrases.exact(english,"en",snapshot.native)?:continue
+                        if(replies.none{it.foreign==foreign})replies.add(Reply(foreign,native,"offline-phrase"))
+                    }
                 }
                 if(gate.accepts(key)) state=state.copy(replies=replies)
             }

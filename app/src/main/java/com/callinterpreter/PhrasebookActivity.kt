@@ -29,9 +29,11 @@ class PhrasebookActivity:ComponentActivity(){
     private var busy by mutableStateOf(false)
     private var work:Job?=null
     private var generation=0L
+    private var pendingHash:String?=null
     private val picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null&&!busy){
-            val expected=hash;hash="";val id=++generation;busy=true
+        val expected=pendingHash;pendingHash=null
+        if(uri!=null&&!busy&&expected!=null){
+            hash="";val id=++generation;busy=true
             work=lifecycleScope.launch{
                 try{
                     val loaded=withContext(Dispatchers.IO){
@@ -89,7 +91,7 @@ class PhrasebookActivity:ComponentActivity(){
                 if(importing){
                     Text("Formato: idioma origen, tabulador, destino, tabulador, frase, tabulador, traducción. Hasta 250 filas y 64 KiB.")
                     OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true)
-                    Row{Button(onClick={picker.launch(arrayOf("text/*","application/octet-stream"))},enabled=!busy&&hash.length==64){Text("Importar")};TextButton(onClick={custom=emptyList();status="Paquete retirado.";onlyCustom=false}){Text("Retirar")}}
+                    Row{Button(onClick={pendingHash=hash;picker.launch(arrayOf("text/*","application/octet-stream"))},enabled=!busy&&hash.length==64){Text("Importar")};TextButton(onClick={generation++;work?.cancel();busy=false;custom=emptyList();status="Paquete retirado.";onlyCustom=false}){Text("Retirar")}}
                     Row{Checkbox(onlyCustom,{onlyCustom=it});Text("Solo importadas")}
                 }
                 if(status.isNotBlank())Text(status)
@@ -108,4 +110,5 @@ class PhrasebookActivity:ComponentActivity(){
         }}
     }
     override fun onStop(){generation++;work?.cancel();busy=false;custom=emptyList();hash="";status="";super.onStop()}
+    override fun onDestroy(){pendingHash=null;super.onDestroy()}
 }

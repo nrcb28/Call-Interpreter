@@ -24,7 +24,7 @@ static jstring utf8(JNIEnv* env, const std::string& value) {
     return result;
 }
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_com_callinterpreter_WhisperEngine_nativeTranscribe(JNIEnv* env,jobject,jstring model,jfloatArray samples){
+Java_com_callinterpreter_WhisperEngine_nativeTranscribe(JNIEnv* env,jobject,jstring model,jfloatArray samples,jboolean translateToEnglish){
     if(!model || !samples)return fail(env,"Missing input");
     const jsize count=env->GetArrayLength(samples);
     if(count<=0 || count>320000)return fail(env,"Audio size invalid");
@@ -43,14 +43,15 @@ Java_com_callinterpreter_WhisperEngine_nativeTranscribe(JNIEnv* env,jobject,jstr
     auto config=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     config.n_threads=2;
     config.language="auto";
-    config.translate=false;
+    config.translate=translateToEnglish==JNI_TRUE;
     config.print_progress=false;
     config.print_realtime=false;
     config.print_timestamps=false;
     config.print_special=false;
     config.no_context=true;
-    if(whisper_full(ctx.get(),config,pcm.data(),count)!=0)return fail(env,"Transcription failed");
+    const int status=whisper_full(ctx.get(),config,pcm.data(),count);
     std::fill(pcm.begin(),pcm.end(),0);
+    if(status!=0)return fail(env,"Transcription failed");
     int id=whisper_full_lang_id(ctx.get());
     const char* lang=whisper_lang_str(id);
     std::string result;

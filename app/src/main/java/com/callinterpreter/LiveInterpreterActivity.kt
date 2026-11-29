@@ -120,6 +120,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                     Button(onClick={start(source,target,consent,choice);consent=false},enabled=RuntimePolicy.choose(this@LiveInterpreterActivity,source,choice)!=null&&consent&&!s.importing,modifier=Modifier.fillMaxWidth()){Text("Iniciar interpretación continua")}
                 } else {
                     Text("Motor: "+s.engine.name+" · "+(if(s.engine==AsrChoice.WHISPER)"detección acústica" else s.source)+" → "+s.target)
+                    if(s.engine==AsrChoice.WHISPER&&s.target=="en")Text("Whisper traduce directamente al inglés; no genera transcripción original ni necesita otro paquete MT.")
                     Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_stop_clear))}
                     Text("Puedes ir a Inicio o bloquear la pantalla; Android puede detener el servicio. La notificación permite volver y detener.")
                     OutlinedButton(onClick={startActivity(Intent(this@LiveInterpreterActivity,CaptionActivity::class.java).putExtra("kind","live").putExtra("session",s.session))}){Text("Abrir subtítulos grandes/flotantes")}
@@ -131,7 +132,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                 if(active)Text("Nivel de entrada relativo: "+s.inputDbfs+" dBFS (no dB SPL)")
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(12.dp)){
-                        Text(stringResource(R.string.ui_original)+(turn.language?.let{" · "+it}?:""),style=MaterialTheme.typography.labelMedium);Text(turn.original)
+                        Text(stringResource(R.string.ui_original)+(turn.language?.let{" · "+it}?:""),style=MaterialTheme.typography.labelMedium);Text(turn.original.ifBlank{"Original no transcrito (traducción directa)."})
                         Text(stringResource(R.string.ui_translation),style=MaterialTheme.typography.labelMedium);Text(turn.translation?:"Procesando…")
                     }
                 }}

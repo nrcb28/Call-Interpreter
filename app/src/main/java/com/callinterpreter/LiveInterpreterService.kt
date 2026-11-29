@@ -148,7 +148,7 @@ class LiveInterpreterService:Service() {
                             } finally {frame.fill(0);pcm.close()}
                         }
                         launch(Dispatchers.Default) {
-                            if(recognizer==null){decodeWhisper(id,pcm,finals,dropped);return@launch}
+                            if(recognizer==null){decodeWhisper(id,pcm,finals,dropped,target=="en");return@launch}
                             var turnId=0L;var partialTime=0L;val continuity=StreamContinuity()
                             try {
                                 for(packet in pcm){
@@ -191,7 +191,7 @@ class LiveInterpreterService:Service() {
             }finally{recognizer?.close()}
         }finally{model?.close()}
     }
-    private suspend fun decodeWhisper(id:String,pcm:Channel<AsrFrame<ShortArray>>,finals:Channel<LiveTurn>,dropped:AtomicLong){
+    private suspend fun decodeWhisper(id:String,pcm:Channel<AsrFrame<ShortArray>>,finals:Channel<LiveTurn>,dropped:AtomicLong,directEnglish:Boolean){
         val chunks=Channel<FloatArray>(2,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0f);dropped.incrementAndGet()})
         try{
             coroutineScope{
@@ -217,15 +217,15 @@ class LiveInterpreterService:Service() {
                         try{
                             if(RuntimePolicy.tier(this@LiveInterpreterService)!=QualityTier.FULL)
                                 error("Insufficient resources for Whisper")
-                            val result=WhisperEngine.transcribe(RuntimePolicy.whisperModel(this@LiveInterpreterService).absolutePath,chunk)
+                            val result=WhisperEngine.transcribe(RuntimePolicy.whisperModel(this@LiveInterpreterService).absolutePath,chunk,directEnglish)
                             ensureActive()
                             val detected=result.getOrNull(0).orEmpty()
                             val tag=Languages.all.firstOrNull{it.engineTag==detected}?.tag
                             val text=result.getOrNull(1).orEmpty().trim().take(4000)
                             if(text.isNotBlank()){
-                                val turn=LiveTurn(++turnId,text,if(tag==null)"Idioma no disponible para traducción." else null,tag)
+                                val turn=if(directEnglish)LiveTurn(++turnId,"",text,tag?:detected.take(12)) else LiveTurn(++turnId,text,if(tag==null)"Idioma no disponible para traducción." else null,tag)
                                 LiveStore.update(id){it.copy(turns=(it.turns+turn).takeLast(12),dropped=dropped.get())}
-                                if(tag!=null)finals.trySend(turn)
+                                if(!directEnglish&&tag!=null)finals.trySend(turn)
                             }
                         }finally{chunk.fill(0f)}
                     }

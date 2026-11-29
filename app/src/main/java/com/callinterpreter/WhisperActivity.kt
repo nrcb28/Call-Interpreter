@@ -30,6 +30,8 @@ class WhisperActivity:ComponentActivity(){
     private var busy by mutableStateOf(false)
     private var ready by mutableStateOf(false)
     private var consent=false
+    private var pendingEnglish=false
+    private var revision=0L
     private var work:Job?=null
     private val model by lazy{File(noBackupFilesDir,"whisper-multilingual.bin")}
     private val modelPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -63,8 +65,10 @@ class WhisperActivity:ComponentActivity(){
     }
     private val audioPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val allowed=consent;consent=false
+        val english=pendingEnglish;pendingEnglish=false
         if(uri!=null && allowed && !busy && model.exists() && LiveStore.beginImport())runTask{
             try{
+            val id=revision
             val result=withContext(Dispatchers.IO){
                 val bytes=contentResolver.openInputStream(uri)!!.use{stream->
                     val out=java.io.ByteArrayOutputStream()
@@ -79,9 +83,9 @@ class WhisperActivity:ComponentActivity(){
                 val buffer=ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val floats=FloatArray(buffer.remaining()){buffer.get()/32768f}
                 pcm.fill(0)
-                try{WhisperEngine.transcribe(model.absolutePath,floats)}finally{floats.fill(0f)}
+                try{WhisperEngine.transcribe(model.absolutePath,floats,english)}finally{floats.fill(0f)}
             }
-            text=result.getOrNull(1).orEmpty().take(10000);status="Idioma acústico detectado: "+result.getOrNull(0).orEmpty()
+            if(id==revision){text=result.getOrNull(1).orEmpty().take(10000);status=(if(english)"Traducción directa al inglés · idioma detectado: " else "Idioma acústico detectado: ")+result.getOrNull(0).orEmpty()}
             }finally{LiveStore.endImport()}
         }
     }
@@ -100,6 +104,7 @@ class WhisperActivity:ComponentActivity(){
         ready=model.exists()
         setContent{MaterialTheme{
             var approved by remember{mutableStateOf(false)}
+            var english by remember{mutableStateOf(false)}
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Whisper multilingüe",style=MaterialTheme.typography.headlineMedium)
@@ -113,8 +118,9 @@ class WhisperActivity:ComponentActivity(){
                     }else{
                         OutlinedButton(onClick={if(LiveStore.beginImport()){try{ready=!model.delete();text="";status=if(ready)"No se pudo borrar." else "Modelo retirado."}finally{LiveStore.endImport()}}},enabled=!busy){Text(stringResource(R.string.ui_remove_model))}
                         Row{Checkbox(approved,{approved=it});Text("Tengo autorización para procesar este audio.")}
-                        Button(onClick={consent=approved;approved=false;audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/*"))},
-                            enabled=approved&&!busy&&!VoipServiceStore.isActive()&&LiveStore.state.value.session==null){Text("Transcribir archivo local")}
+                        Row{Checkbox(english,{english=it;approved=false});Text("Traducir directamente al inglés, sin otro modelo MT")}
+                        Button(onClick={consent=approved;pendingEnglish=english;approved=false;audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/*"))},
+                            enabled=approved&&!busy&&!VoipServiceStore.isActive()&&LiveStore.state.value.session==null){Text(if(english)"Traducir archivo al inglés" else "Transcribir archivo local")}
                     }
                 }
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -124,6 +130,6 @@ class WhisperActivity:ComponentActivity(){
             }
         }}
     }
-    override fun onStop(){text="";super.onStop()}
+    override fun onStop(){revision++;text="";work?.cancel();super.onStop()}
     override fun onDestroy(){work?.cancel();consent=false;super.onDestroy()}
 }

@@ -235,7 +235,10 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     Text(text,style=MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick={copy(text)}) {Text(stringResource(R.string.ui_copy))}
                 }
-                if(turn.risks.isNotEmpty()) Text("Revisar: "+turn.risks.joinToString(", "),color=MaterialTheme.colorScheme.error)
+                val phraseTargets=turn.risks.filter{it.startsWith("PHRASEBOOK_EXACT:")}
+                if(phraseTargets.isNotEmpty())Text("Frase pretraducida local: "+phraseTargets.joinToString{it.substringAfter(":")})
+                val warnings=turn.risks.filterNot{it.startsWith("PHRASEBOOK_EXACT:")}
+                if(warnings.isNotEmpty()) Text("Revisar: "+warnings.joinToString(", "),color=MaterialTheme.colorScheme.error)
             } }
         }
         if(s.replies.isNotEmpty()) {
