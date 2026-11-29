@@ -96,6 +96,10 @@ class SetupActivity:ComponentActivity(){
                             TextButton(onClick={val old=source;source=native;native=old}){Text("Intercambiar idiomas")}
                             if(source==native)Text("Elige dos idiomas distintos para traducir.",color=MaterialTheme.colorScheme.error)
                             Text("Procesamiento local si los modelos están preparados. No se guarda conversación por defecto.")
+                            Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                Text("Importante: llamadas normales",style=MaterialTheme.typography.titleMedium)
+                                Text("Esta app no intercepta llamadas SIM de Google Teléfono. Consulta Llamadas > Ayuda para llamadas normales y las funciones nativas de tu móvil. La traducción automática propia necesita VoIP y modelos de voz/texto preparados.")
+                            }}
                         }
                         1->{
                             SectionHeading("Permisos opcionales","Solicita cada permiso pulsando su botón. No se inicia el micrófono ni una llamada en este asistente.")
@@ -143,7 +147,7 @@ class SetupActivity:ComponentActivity(){
                                 Text("Micrófono: "+if(permissions.mic)"autorizado" else "no autorizado")
                                 Text("Notificaciones: "+if(permissions.notifications)"activadas" else "desactivadas")
                                 Text("Panel flotante: "+if(permissions.overlay)"autorizado" else "opcional, no autorizado")
-                                Text("No se guarda consentimiento de grabación o envío. Cada sesión requiere autorización propia. Sin permiso de superposición, usa Traducir o pantalla dividida.")
+                                Text("No se guarda consentimiento de grabación o envío. Cada sesión requiere autorización propia. Sin permiso de superposición, usa Traducir o PiP. Para una llamada SIM, consulta las opciones nativas del sistema.")
                             }}
                         }
                     }

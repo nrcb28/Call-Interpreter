@@ -52,8 +52,8 @@ android {
         // The verified native runtimes support 16 KiB on these 64-bit ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         targetSdk = 35
-        versionCode = 11
-        versionName = if(!enableMlKit) "0.6.5-alpha-recovery" else if(strictOffline) "0.6.5-alpha-offline" else if(enableVosk) "0.6.5-alpha" else "0.6.5-alpha-lite"
+        versionCode = 13
+        versionName = if(!enableMlKit) "0.6.7-alpha-recovery" else if(strictOffline) "0.6.7-alpha-offline" else if(enableVosk) "0.6.7-alpha" else "0.6.7-alpha-lite"
         buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
         buildConfigField("boolean","MLKIT_INCLUDED",enableMlKit.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
