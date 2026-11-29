@@ -58,7 +58,7 @@ jobs:
       - run: cd voice_twin && python -m pytest -q
       - run: python -m py_compile voice_twin/voice_lab.py voice_twin/private_voice.py backend/rtc_signaling.py
       - run: cd tools && python -m pytest -q test_check_apk_native.py
-      - run: cd caption_server && python -m pytest -q test_server.py
+      - run: cd caption_server && python -m pytest -q test_server.py test_security.py
   nano-experimental:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
