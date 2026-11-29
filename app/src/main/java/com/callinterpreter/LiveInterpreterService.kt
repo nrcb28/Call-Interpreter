@@ -15,6 +15,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
 import org.json.JSONObject
+import com.callinterpreter.core.AsrFrame
+import com.callinterpreter.core.StreamContinuity
+import com.callinterpreter.core.AudioLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.util.concurrent.atomic.AtomicLong
@@ -111,8 +114,10 @@ class LiveInterpreterService:Service() {
                     AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum,6400))
                 recorder.set(record)
                 val dropped=AtomicLong()
-                val pcm=Channel<ShortArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0);dropped.incrementAndGet()})
-                val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={dropped.incrementAndGet()})
+                val pcm=Channel<AsrFrame<ShortArray>>(50,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.payload.fill(0);dropped.incrementAndGet()})
+                val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
+                    dropped.incrementAndGet();LiveStore.update(id){st->st.copy(turns=st.turns.map{if(it.id==lost.id)it.copy(translation="Omitida por sobrecarga; conserva el original.")else it})}
+                })
                 try {
                     check(record.state==AudioRecord.STATE_INITIALIZED)
                     currentCoroutineContext().ensureActive()
@@ -122,7 +127,7 @@ class LiveInterpreterService:Service() {
                     coroutineScope {
                         launch(Dispatchers.IO) {
                             val frame=ShortArray(320)
-                            var lastCheck=0L
+                            var lastCheck=0L;var sequence=0L;var lastMeter=0L
                             try {
                                 while(isActive) {
                                     val now=SystemClock.elapsedRealtime()
@@ -139,15 +144,20 @@ class LiveInterpreterService:Service() {
                                     }
                                     if(!isActive)break
                                     val sample=frame.copyOf()
-                                    if(pcm.trySend(sample).isFailure)sample.fill(0)
+                                    if(pcm.trySend(AsrFrame(sequence++,sample)).isFailure)sample.fill(0)
+                                    if(now-lastMeter>=500){lastMeter=now;LiveStore.update(id){it.copy(inputDbfs=AudioLevel.dbfs(frame),dropped=dropped.get())}}
                                 }
                             } finally {frame.fill(0);pcm.close()}
                         }
                         launch(Dispatchers.Default) {
-                            var turnId=0L;var partialTime=0L
+                            var turnId=0L;var partialTime=0L;val continuity=StreamContinuity()
                             try {
-                                for(frame in pcm){
+                                for(packet in pcm){
+                                    val frame=packet.payload
                                     try {
+                                        if(continuity.observe(packet.sequence)){
+                                            recognizer.reset();LiveStore.update(id){it.copy(partial="",asrResets=continuity.resets,dropped=dropped.get())}
+                                        }
                                         val complete=recognizer.acceptWaveForm(frame,frame.size)
                                         if(complete){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)

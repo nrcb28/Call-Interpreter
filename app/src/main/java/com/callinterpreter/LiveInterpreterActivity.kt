@@ -120,7 +120,8 @@ class LiveInterpreterActivity:ComponentActivity() {
                 if(s.importing)LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(s.status);if(status.isNotBlank())Text(status)
                 if(s.partial.isNotBlank())Text("Provisional: "+s.partial)
-                if(s.dropped>0)Text("Discontinuidades de procesamiento: "+s.dropped,color=MaterialTheme.colorScheme.error)
+                if(s.dropped>0)Text("Eventos de pérdida: "+s.dropped+" · reinicios ASR: "+s.asrResets,color=MaterialTheme.colorScheme.error)
+                if(active)Text("Nivel de entrada relativo: "+s.inputDbfs+" dBFS (no dB SPL)")
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(12.dp)){
                         Text(stringResource(R.string.ui_original),style=MaterialTheme.typography.labelMedium);Text(turn.original)

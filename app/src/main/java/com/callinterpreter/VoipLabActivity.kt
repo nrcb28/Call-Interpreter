@@ -137,7 +137,9 @@ class VoipLabActivity:ComponentActivity() {
                 }
                 if(s.voiceStatus.isNotBlank())Text(s.voiceStatus)
                 if(s.voiceBusy)OutlinedButton(onClick=VoipServiceStore::stopSpeech){Text(stringResource(R.string.ui_speech_stop))}
-                Text("Discontinuidades TX: "+s.droppedTx+" · RX: "+s.droppedRx)
+                Text("Eventos de pérdida TX: "+s.droppedTx+" · RX: "+s.droppedRx)
+                Text("Reinicios ASR por discontinuidad: TX "+s.asrResetsTx+" · RX "+s.asrResetsRx)
+                if(s.connected)Text("Nivel de entrada relativo: "+s.inputDbfs+" dBFS (no dB SPL)")
                 OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}

@@ -28,7 +28,7 @@ data class VoipState(
     val session:String?=null,val connected:Boolean=false,val status:String="Sin llamada",
     val interpreter:String="Sin ASR",val partial:String="",val turns:List<LiveTurn> = emptyList(),
     val replies:List<Reply> = emptyList(),val muted:Boolean=false,
-    val droppedTx:Long=0,val droppedRx:Long=0,
+    val droppedTx:Long=0,val droppedRx:Long=0,val asrResetsRx:Long=0,val asrResetsTx:Long=0,val inputDbfs:Int=-96,
     val remoteLang:String="en",val nativeLang:String="es",
     val voiceStatus:String="",val voiceBusy:Boolean=false,
     val telecomRoute:String="",val localInterpreter:String="ASR TX sin preparar",val localPartial:String="",val localTurns:List<LiveTurn> = emptyList()
@@ -51,8 +51,8 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val muted=AtomicBoolean(false);val asrEnabled=AtomicBoolean(false)
         val rx=Channel<ByteArray>(32,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0);droppedRx.incrementAndGet()})
         val playback=Channel<ByteArray>(15,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0);droppedRx.incrementAndGet()})
-        val asr=Channel<ByteArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0)})
-        val txAsr=Channel<ShortArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0)})
+        val asr=Channel<AsrFrame<ByteArray>>(50,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.payload.fill(0)})
+        val txAsr=Channel<AsrFrame<ShortArray>>(50,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.payload.fill(0)})
         val txAsrEnabled=AtomicBoolean(false)
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
         var ws:WebSocket?=null;var mediaJob:Job?=null;var joinWatchdog:Job?=null
@@ -175,7 +175,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
             update(s){it.copy(connected=true,status="Llamada propia activa · PCM cifrado")}
             coroutineScope {
                 launch(Dispatchers.IO){
-                    val samples=ShortArray(320);var lastCheck=0L
+                    val samples=ShortArray(320);var lastCheck=0L;var sequence=0L;var lastMeter=0L
                     try {
                         while(isActive) {
                             val now=SystemClock.elapsedRealtime()
@@ -194,10 +194,12 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                                 offset+=n
                             }
                             if(!isActive)break
+                            if(now-lastMeter>=500){lastMeter=now;update(s){it.copy(inputDbfs=if(s.muted.get()||s.telecomMute.get())-96 else AudioLevel.dbfs(samples))}}
+                            val frameSequence=sequence++
                             synchronized(s.voiceLock){
                                 if(s.speech.active() && state.value.turns.lastOrNull()?.id!=s.speechTurn)s.speech.clear()
                                 if(s.txAsrEnabled.get() && !s.muted.get() && !s.telecomMute.get() && !s.speech.active()){
-                                    val copy=samples.copyOf();if(s.txAsr.trySend(copy).isFailure)copy.fill(0)
+                                    val copy=samples.copyOf();if(s.txAsr.trySend(AsrFrame(frameSequence,copy)).isFailure)copy.fill(0)
                                 }
                                 val pcm=if(s.muted.get()||s.telecomMute.get())ByteArray(640) else s.speech.next() ?: ByteArray(640).also{
                                     ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
@@ -218,15 +220,15 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                     } finally {samples.fill(0)}
                 }
                 launch(Dispatchers.Default) {
-                    var rejected=0
+                    var rejected=0;var sequence=-1L
                     for(packet in s.rx){
                         val frame=try{s.codec.open(packet)}catch(e:Exception){rejected++;s.droppedRx.incrementAndGet();null}
                             finally {packet.fill(0)}
                         if(frame==null){check(rejected<8);continue}
-                        rejected=0;s.droppedRx.addAndGet(frame.gap)
+                        rejected=0;s.droppedRx.addAndGet(frame.gap);sequence+=frame.gap+1
                         val pcm=frame.pcm
                         if(s.asrEnabled.get()){
-                            val copy=pcm.copyOf();if(s.asr.trySend(copy).isFailure)copy.fill(0)
+                            val copy=pcm.copyOf();if(s.asr.trySend(AsrFrame(sequence,copy)).isFailure)copy.fill(0)
                         }
                         if(s.playback.trySend(pcm).isFailure)pcm.fill(0)
                     }
@@ -280,7 +282,9 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
             Recognizer(model,16000f).use{recognizer->
                 currentCoroutineContext().ensureActive()
                 s.txAsrEnabled.set(true);update(s){it.copy(localInterpreter="ASR TX local; traducción de tu voz")}
-                val finals=Channel<LiveTurn>(6,BufferOverflow.DROP_OLDEST)
+                val finals=Channel<LiveTurn>(6,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
+                    update(s){st->st.copy(localTurns=st.localTurns.map{if(it.id==lost.id)it.copy(translation="Omitida por sobrecarga.")else it})}
+                })
                 try{
                     coroutineScope{
                         launch(Dispatchers.IO){
@@ -291,11 +295,13 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                             }
                         }
                         launch(Dispatchers.Default){
-                            var id=0L;var lastPartial=0L
+                            var id=0L;var lastPartial=0L;val continuity=StreamContinuity()
                             try{
-                                for(samples in s.txAsr){
+                                for(packet in s.txAsr){
+                                    val samples=packet.payload
                                     try{
-                                        if(s.muted.get()||s.telecomMute.get()||s.speech.active()){recognizer.reset();continue}
+                                        if(s.muted.get()||s.telecomMute.get()||s.speech.active()){recognizer.reset();continuity.reset();continue}
+                                        if(continuity.observe(packet.sequence)){recognizer.reset();update(s){it.copy(localPartial="",asrResetsTx=continuity.resets)}}
                                         if(recognizer.acceptWaveForm(samples,samples.size)){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)
                                             if(text.isNotBlank()){
@@ -326,7 +332,9 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
             Recognizer(model,16000f).use { recognizer ->
                 currentCoroutineContext().ensureActive();s.asrEnabled.set(true)
                 update(s){it.copy(interpreter="ASR RX local; traducción del interlocutor")}
-                val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST)
+                val finals=Channel<LiveTurn>(8,BufferOverflow.DROP_OLDEST,onUndeliveredElement={lost->
+                    update(s){st->st.copy(turns=st.turns.map{if(it.id==lost.id)it.copy(translation="Omitida por sobrecarga.")else it})}
+                })
                 try {
                     coroutineScope {
                         launch(Dispatchers.IO){
@@ -348,11 +356,13 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                             }
                         }
                         launch(Dispatchers.Default){
-                            var turnId=0L;var lastPartial=0L
+                            var turnId=0L;var lastPartial=0L;val continuity=StreamContinuity()
                             try {
-                                for(pcm in s.asr){
+                                for(packet in s.asr){
+                                    val pcm=packet.payload
                                     val samples=ShortArray(pcm.size/2)
                                     try {
+                                        if(continuity.observe(packet.sequence)){recognizer.reset();update(s){it.copy(partial="",asrResetsRx=continuity.resets,replies=emptyList())}}
                                         ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
                                         if(recognizer.acceptWaveForm(samples,samples.size)){
                                             val text=JSONObject(recognizer.result).optString("text").trim().take(4000)

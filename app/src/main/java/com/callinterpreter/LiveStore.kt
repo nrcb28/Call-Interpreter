@@ -9,7 +9,7 @@ data class LiveTurn(val id:Long,val original:String,val translation:String?=null
 data class LiveState(
     val session:String?=null,val source:String="en",val target:String="es",
     val status:String="Detenido",val partial:String="",val turns:List<LiveTurn> = emptyList(),
-    val dropped:Long=0,val importing:Boolean=false
+    val dropped:Long=0,val importing:Boolean=false,val asrResets:Long=0,val inputDbfs:Int=-96
 )
 object LiveStore {
     private val mutable=MutableStateFlow(LiveState())
