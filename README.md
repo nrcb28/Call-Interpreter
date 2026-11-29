@@ -82,3 +82,5 @@ Manual phone companion can open a selected completed translation in Android Pict
 
 ## 0.6.6 — call guide and readiness
 Dedicated Calls tab, clear distinction between ordinary SIM calls and own VoIP, system settings/help links, explicit local English-to-Spanish text-engine test, model setup shortcuts, and VoIP readiness checks. If RX ASR/MT is unavailable or unverified, connection requires explicit acknowledgement that subtitles may be absent. System-native call captions/translation vary by device; no access to ordinary phone audio, no automatic capture, new sensitive permissions or privileged workarounds. The test only checks local text translation, not voice/calls. Hardware validation pending.
+
+Native phone guide uses a user-triggered ACTION_DIAL shortcut (Google Phone if installed, otherwise default dialer), separates Pixel 10 and Pixel 11+ settings paths, and explains the optional second-device acoustic interpretation approach with consent. It cannot enable or implement privileged cellular call translation on unsupported devices.

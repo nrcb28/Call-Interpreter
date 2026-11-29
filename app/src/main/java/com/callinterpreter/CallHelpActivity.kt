@@ -62,11 +62,23 @@ class CallHelpActivity:ComponentActivity(){
                 Text("Busca Subtítulos instantáneos (Live Caption) en Ajustes o en los controles de volumen. Si está disponible, activa subtítulos de llamadas, añade inglés y revisa si permite traducir a español. En Pixel compatibles se requiere activar Traducción instantánea. Algunos teléfonos solo transcriben, sin traducir.")
                 OutlinedButton(onClick={open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Abrir opciones de accesibilidad")}
                 OutlinedButton(onClick={open(Intent(Settings.ACTION_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Abrir Ajustes del dispositivo")}
-                Text("En Pixel 10 y posteriores compatibles, Google Teléfono ofrece traducción de voz: activa la función de traducción en los ajustes del teléfono o de la app Teléfono, y selecciónala desde Asistencia de llamada durante una llamada. Otros fabricantes pueden ofrecer funciones propias. No podemos detectar ni activar automáticamente estas funciones.")
+                Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text("Google Teléfono: pasos según modelo",style=MaterialTheme.typography.titleMedium)
+                    Text("Pixel 10: Teléfono > menú > Ajustes > Traducción de voz. Activa la función, selecciona español y descarga inglés si se solicita.")
+                    Text("Pixel 11 o posterior compatible: Ajustes > Sistema > Traducción instantánea > Llamadas. Añade los idiomas.")
+                    Text("Durante una llamada compatible, abre Asistencia de llamadas, selecciona Traducción de voz o Traducción instantánea y el idioma inglés. Informa al interlocutor y escucha el aviso del sistema.")
+                    Text("Otros Android: instalar Google Teléfono no garantiza estas funciones. Comprueba las opciones del fabricante; si no existen, el APK no puede habilitarlas.")
+                    OutlinedButton(onClick={
+                        try{startActivity(Intent(Intent.ACTION_DIAL).setPackage("com.google.android.dialer"))}
+                        catch(e:RuntimeException){open(Intent(Intent.ACTION_DIAL))}
+                    },modifier=Modifier.fillMaxWidth()){Text("Abrir Teléfono (sin marcar)")}
+                }}
+                Text("No cambiamos tu marcador predeterminado ni solicitamos permisos telefónicos. No hay un acceso público a las pistas de audio de una llamada SIM.")
                 if(!BuildConfig.STRICT_OFFLINE){
                     TextButton(onClick={official("https://support.google.com/accessibility/answer/9350862?hl=es")}){Text("Guía oficial de subtítulos de Google")}
                     TextButton(onClick={official("https://support.google.com/pixelphone/answer/16477051?hl=es")}){Text("Guía oficial de traducción de llamadas Pixel")}
                 }
+                SectionHeading("Alternativa con dos dispositivos","Si tu móvil no dispone de traducción nativa, puedes probar una llamada en altavoz en un teléfono y usar el intérprete presencial de Call Interpreter en otro dispositivo, con conocimiento y consentimiento de todos los participantes. Es reconocimiento acústico ambiental, no acceso digital al audio de la llamada. La calidad depende del ruido, volumen y modelos; no sustituye la traducción nativa ni transmite respuestas automáticamente.")
                 SectionHeading("2. Asistente manual","Escribe texto, traduce y revisa una respuesta; copia o muestra una traducción terminada en PiP si el teléfono lo admite.")
                 if(callingActivity!=null)Button(onClick={setResult(RESULT_OK);finish()},modifier=Modifier.fillMaxWidth()){Text("Abrir traductor manual")}
                 else Text("Regresa a Inicio > Llamadas > Asistente manual para abrirlo.")

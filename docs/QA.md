@@ -62,3 +62,5 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - VoIP preflight: change languages/engine, return from import, absent ASR, missing MT, direct Whisper English, timeout, model-ready case; never auto-connect, require explicit voice-only acknowledgement if not ready, reset consent on endpoint/code changes. Validate on two devices. Ordinary Google Phone incoming call must not trigger capture or claim live translation.
 
 CallReadinessTest covers absent engine, unknown/absent MT, pending check, ready case, consent and explicit degraded connection. Hardware and runtime readiness can still change after the check.
+
+Native phone guide: ACTION_DIAL explicitly opens Google Phone if available, otherwise default dialer; no phone number, no automatic call, no dialer-role change. Verify native instructions and fallback on non-Pixel Android. Test second-device acoustic interpretation only with informed participants; no claim of cellular capture on the same device.
