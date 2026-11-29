@@ -17,6 +17,7 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
     companion object{const val included=true}
     private val main=Handler(Looper.getMainLooper())
     private var running=false
+    private var generation=0L
     private var factory:PeerConnectionFactory?=null
     private var adm:JavaAudioDeviceModule?=null
     private var peer:PeerConnection?=null
@@ -31,7 +32,7 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
     private val remoteIce=ArrayDeque<IceCandidate>()
     private val audio=context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var previousMode:Int?=null
-    private fun post(action:()->Unit){main.post{if(running)action()}}
+    private fun post(id:Long,action:()->Unit){main.post{if(running&&generation==id)action()}}
     private fun fail(){close();onStatus("WebRTC detenido: revisa red, certificado, permisos y señalización.")}
     private fun send(obj:JSONObject){check(ws?.send(obj.toString())==true)}
     fun start(endpoint:String,invite:String,stun:String) {
@@ -41,7 +42,8 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
             val uri=URI(endpoint.trim())
             require(uri.scheme=="wss"&&!uri.host.isNullOrBlank()&&uri.userInfo==null&&uri.rawQuery==null&&uri.rawFragment==null&&uri.path.orEmpty() in listOf("","/"))
             require(stun.isBlank()||stun.matches(Regex("stuns?:[A-Za-z0-9.-]+(:[0-9]{1,5})?")))
-            running=true;onStatus("Preparando WebRTC…")
+            running=true;val id=++generation;onStatus("Preparando WebRTC…")
+            main.postDelayed({if(running&&generation==id&&peer?.iceConnectionState() !in setOf(PeerConnection.IceConnectionState.CONNECTED,PeerConnection.IceConnectionState.COMPLETED))fail()},125_000)
             previousMode=audio.mode;audio.mode=AudioManager.MODE_IN_COMMUNICATION
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
             val module=JavaAudioDeviceModule.builder(context).createAudioDeviceModule();adm=module
@@ -51,14 +53,14 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
             val p=f.createPeerConnection(config,object:PeerConnection.Observer{
                 override fun onSignalingChange(state:PeerConnection.SignalingState){}
                 override fun onIceConnectionChange(state:PeerConnection.IceConnectionState){
-                    post{
+                    post(id){
                         onStatus("ICE: "+state.name)
                         if(state in setOf(PeerConnection.IceConnectionState.FAILED,PeerConnection.IceConnectionState.CLOSED))fail()
                     }
                 }
                 override fun onIceConnectionReceivingChange(receiving:Boolean){}
                 override fun onIceGatheringChange(state:PeerConnection.IceGatheringState){}
-                override fun onIceCandidate(candidate:IceCandidate){post{
+                override fun onIceCandidate(candidate:IceCandidate){post(id){
                     try{if(localSdpSent)sendIce(candidate) else{check(localIce.size<64);localIce.addLast(candidate)}}catch(e:Exception){fail()}
                 }}
                 override fun onIceCandidatesRemoved(candidates:Array<out IceCandidate>){}
@@ -79,10 +81,10 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
                 val request=Request.Builder().url(endpoint.trim().trimEnd('/')+"/v1/rtc/"+code.roomId)
                     .header("Authorization",code.authorization).build()
                 ws=c.newWebSocket(request,object:WebSocketListener(){
-                    override fun onMessage(webSocket:WebSocket,text:String){post{try{signal(JSONObject(text))}catch(e:Exception){fail()}}}
-                    override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){post{fail()}}
-                    override fun onClosed(webSocket:WebSocket,code:Int,reason:String){post{fail()}}
-                    override fun onClosing(webSocket:WebSocket,code:Int,reason:String){post{fail()}}
+                    override fun onMessage(webSocket:WebSocket,text:String){post(id){try{signal(JSONObject(text))}catch(e:Exception){fail()}}}
+                    override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){post(id){fail()}}
+                    override fun onClosed(webSocket:WebSocket,code:Int,reason:String){post(id){fail()}}
+                    override fun onClosing(webSocket:WebSocket,code:Int,reason:String){post(id){fail()}}
                 })
             }
         }catch(e:Exception){fail()}catch(e:LinkageError){fail()}
@@ -110,41 +112,41 @@ internal class RtcEngine(private val context:Context,private val onStatus:(Strin
         }
     }
     private fun create(offer:Boolean){
-        val p=peer?:error("No peer")
+        val p=peer?:error("No peer");val id=generation
         val listener=object:SdpObserver{
-            override fun onCreateSuccess(sdp:SessionDescription){post{
+            override fun onCreateSuccess(sdp:SessionDescription){post(id){
                 p.setLocalDescription(object:SdpObserver{
                     override fun onCreateSuccess(s:SessionDescription){}
-                    override fun onSetSuccess(){post{try{
+                    override fun onSetSuccess(){post(id){try{
                         send(JSONObject().put("type",if(offer)"offer" else "answer").put("sdp",sdp.description))
                         localSdpSent=true;while(localIce.isNotEmpty())sendIce(localIce.removeFirst())
                     }catch(e:Exception){fail()}}}
-                    override fun onCreateFailure(error:String){post{fail()}}
-                    override fun onSetFailure(error:String){post{fail()}}
+                    override fun onCreateFailure(error:String){post(id){fail()}}
+                    override fun onSetFailure(error:String){post(id){fail()}}
                 },sdp)
             }}
             override fun onSetSuccess(){}
-            override fun onCreateFailure(error:String){post{fail()}}
-            override fun onSetFailure(error:String){post{fail()}}
+            override fun onCreateFailure(error:String){post(id){fail()}}
+            override fun onSetFailure(error:String){post(id){fail()}}
         }
         if(offer)p.createOffer(listener,MediaConstraints())else p.createAnswer(listener,MediaConstraints())
     }
     private fun setRemote(type:SessionDescription.Type,sdp:String){
         require(sdp.length<=32768)
-        val p=peer?:error("No peer")
+        val p=peer?:error("No peer");val id=generation
         p.setRemoteDescription(object:SdpObserver{
             override fun onCreateSuccess(s:SessionDescription){}
-            override fun onSetSuccess(){post{try{
+            override fun onSetSuccess(){post(id){try{
                 remoteSdpSet=true;while(remoteIce.isNotEmpty())check(p.addIceCandidate(remoteIce.removeFirst()))
                 if(type==SessionDescription.Type.OFFER)create(false)
             }catch(e:Exception){fail()}}}
-            override fun onCreateFailure(error:String){post{fail()}}
-            override fun onSetFailure(error:String){post{fail()}}
+            override fun onCreateFailure(error:String){post(id){fail()}}
+            override fun onSetFailure(error:String){post(id){fail()}}
         },SessionDescription(type,sdp))
     }
     fun mute(value:Boolean){if(running&&role.isNotBlank())track?.setEnabled(!value)}
     override fun close(){
-        running=false
+        running=false;generation++
         ws?.cancel();ws=null;client?.dispatcher?.cancelAll();client?.connectionPool?.evictAll();client?.dispatcher?.executorService?.shutdown();client=null
         runCatching{peer?.close();peer?.dispose()};peer=null
         runCatching{track?.dispose()};track=null;runCatching{source?.dispose()};source=null

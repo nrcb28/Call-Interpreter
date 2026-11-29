@@ -17,3 +17,12 @@ def test_elf64_alignment():
 def test_malformed():
     with pytest.raises(ValueError):elf_load_alignments(b"bad")
     with pytest.raises(ValueError):elf_load_alignments(fixture(16384)[:-2])
+
+def test_incongruent_and_invalid_bounds():
+    blob=bytearray(fixture(16384))
+    struct.pack_into("<Q",blob,80,4096)
+    with pytest.raises(ValueError):elf_load_alignments(blob)
+    blob=bytearray(fixture(16384))
+    struct.pack_into("<Q",blob,96,121)
+    struct.pack_into("<Q",blob,104,121)
+    with pytest.raises(ValueError):elf_load_alignments(blob)

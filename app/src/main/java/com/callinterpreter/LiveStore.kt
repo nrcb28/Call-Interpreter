@@ -12,20 +12,22 @@ data class LiveState(
     val status:String="Detenido",val partial:String="",val turns:List<LiveTurn> = emptyList(),
     val dropped:Long=0,val importing:Boolean=false,val asrResets:Long=0,val inputDbfs:Int=-96,val engine:AsrChoice=AsrChoice.VOSK
 )
+/** Single process-wide reservation monitor, also used by VoipServiceStore. */
+internal object AudioReservationLock
 object LiveStore {
     private val mutable=MutableStateFlow(LiveState())
     val state=mutable.asStateFlow()
-    @Synchronized fun reserve(source:String,target:String,engine:AsrChoice=AsrChoice.VOSK):String? {
+    fun reserve(source:String,target:String,engine:AsrChoice=AsrChoice.VOSK):String? = synchronized(AudioReservationLock) {
         if(mutable.value.session!=null || mutable.value.importing || VoipServiceStore.isActive())return null
         val id=UUID.randomUUID().toString()
         mutable.value=LiveState(id,source,target,"Preparando sesión autorizada…",engine=engine)
         return id
     }
-    @Synchronized fun beginImport():Boolean {
+    fun beginImport():Boolean = synchronized(AudioReservationLock) {
         if(mutable.value.session!=null || mutable.value.importing || VoipServiceStore.isActive())return false
         mutable.update{it.copy(importing=true)};return true
     }
-    @Synchronized fun endImport(){mutable.update{it.copy(importing=false)}}
+    fun endImport()=synchronized(AudioReservationLock){mutable.update{it.copy(importing=false)}}
     fun update(id:String,change:(LiveState)->LiveState){mutable.update{if(it.session==id)change(it) else it}}
-    fun finish(id:String,status:String){mutable.update{if(it.session==id)LiveState(status=status) else it}}
+    fun finish(id:String,status:String)=synchronized(AudioReservationLock){mutable.update{if(it.session==id)LiveState(status=status) else it}}
 }

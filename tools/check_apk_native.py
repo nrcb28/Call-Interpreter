@@ -17,10 +17,12 @@ def elf_load_alignments(blob):
         offset = struct.unpack_from(order+"Q", blob, 32)[0]
         size, count = struct.unpack_from(order+"HH", blob, 54)
         alignment_offset, alignment_type, min_size = 48, "Q", 56
+        file_offset, virtual_offset, file_size_offset, memory_size_offset = 8, 16, 32, 40
     elif blob[4] == 1:
         offset = struct.unpack_from(order+"I", blob, 28)[0]
         size, count = struct.unpack_from(order+"HH", blob, 42)
         alignment_offset, alignment_type, min_size = 28, "I", 32
+        file_offset, virtual_offset, file_size_offset, memory_size_offset = 4, 8, 16, 20
     else:
         raise ValueError("Unknown ELF class")
     if size < min_size or count > 4096 or offset + size*count > len(blob):
@@ -29,7 +31,14 @@ def elf_load_alignments(blob):
     for index in range(count):
         start = offset + size*index
         if struct.unpack_from(order+"I", blob, start)[0] == 1:
-            alignments.append(struct.unpack_from(order+alignment_type, blob, start+alignment_offset)[0])
+            alignment=struct.unpack_from(order+alignment_type, blob, start+alignment_offset)[0]
+            offset_in_file=struct.unpack_from(order+alignment_type,blob,start+file_offset)[0]
+            virtual=struct.unpack_from(order+alignment_type,blob,start+virtual_offset)[0]
+            file_size=struct.unpack_from(order+alignment_type,blob,start+file_size_offset)[0]
+            memory_size=struct.unpack_from(order+alignment_type,blob,start+memory_size_offset)[0]
+            if file_size>memory_size or offset_in_file+file_size>len(blob):raise ValueError("Invalid PT_LOAD bounds")
+            if alignment>=PAGE and (offset_in_file-virtual)%PAGE:raise ValueError("PT_LOAD offset/address not congruent at 16 KiB")
+            alignments.append(alignment)
     if not alignments: raise ValueError("No PT_LOAD headers")
     return alignments
 

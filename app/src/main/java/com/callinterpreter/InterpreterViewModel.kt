@@ -110,12 +110,14 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             state=state.copy(message="Finaliza la sesión de audio antes de modificar modelos.");return
         }
         launchTask {
-            for(tag in tags.distinct()) {
+            if(!LiveStore.beginImport()){state=state.copy(message="Hay una sesión o gestión de modelos activa.");return@launchTask}
+            try{for(tag in tags.distinct()) {
                 state=state.copy(message="Preparando paquete: "+tag)
                 engine.download(tag,wifi)
                 state=state.copy(models=state.models+(tag to engine.ready(tag)))
             }
             state=state.copy(message="Preparación terminada. Verifica sin conexión.")
+            }finally{LiveStore.endImport()}
         }
     }
     fun delete(tag:String) {
@@ -123,8 +125,9 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
             state=state.copy(message="Finaliza la sesión de audio antes de eliminar modelos.");return
         }
         launchTask {
-            engine.remove(tag)
-            state=state.copy(models=state.models+(tag to engine.ready(tag)),message="Estado actualizado.")
+            if(!LiveStore.beginImport()){state=state.copy(message="Hay una sesión o gestión de modelos activa.");return@launchTask}
+            try{engine.remove(tag)
+            state=state.copy(models=state.models+(tag to engine.ready(tag)),message="Estado actualizado.")}finally{LiveStore.endImport()}
         }
     }
     fun detect() {
