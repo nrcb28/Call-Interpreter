@@ -61,7 +61,7 @@ class MainActivity:ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
         if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))}) } }
+        setContent { MaterialTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))}) } }
     }
     private fun overlay() {
         if(!Settings.canDrawOverlays(this)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName)))
@@ -106,7 +106,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit) {
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit) {
     val s=vm.state
     var consent by remember { mutableStateOf(false) }
     var wifiOnly by remember { mutableStateOf(true) }
@@ -124,16 +124,17 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
                     Mode.FACE_TO_FACE -> "Presencial · texto manual"
-                    Mode.VOIP -> "VoIP · integración pendiente"
+                    Mode.VOIP -> "VoIP · laboratorio app a app"
                 },modifier=Modifier.padding(top=12.dp)) }
             }
             Text(when(s.mode) {
                 Mode.PHONE_COMPANION -> "Audio remoto no disponible. No se accede a las llamadas del sistema."
                 Mode.FACE_TO_FACE -> "Texto y dictado local breve cuando Android lo permite; no ASR continuo."
-                Mode.VOIP -> "No hay transporte VoIP conectado. No se puede iniciar esta modalidad."
+                Mode.VOIP -> "Laboratorio independiente: requiere relay WSS propio y otra instancia. Sin telefonía pública ni Google Teléfono."
             })
             if(s.mode==Mode.PHONE_COMPANION) OutlinedButton(onClick=openOverlay) { Text("Abrir panel flotante manual") }
             if(s.mode==Mode.FACE_TO_FACE) OutlinedButton(onClick=openLive) {Text("Interpretación continua presencial (experimental)")}
+            if(s.mode==Mode.VOIP) OutlinedButton(onClick=openVoip) {Text("Abrir llamada experimental app a app")}
         } }
         LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})
         LanguagePicker("Mi idioma",s.native,{stopDictation();vm.setNative(it)})

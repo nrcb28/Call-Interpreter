@@ -6,7 +6,7 @@
 | Multidestino y plantillas | Integrados en Compose; pendiente validación por idioma |
 | Detección de idioma | Identificación textual; confirmación manual |
 | TTS genérico | Previsualización local condicionada a voz instalada; no inyección |
-| VoIP / SIP / PSTN | No implementado: falta proveedor y adaptador de media |
+| VoIP / SIP / PSTN | Prototipo app a app con relay WSS y PCM cifrado, sin WebRTC/SIP/Core-Telecom/PSTN; no probado entre dos teléfonos |
 | Dictado local | SpeechRecognizer on-device API 31+ en primer plano, disponibilidad condicionada al dispositivo |
 | ASR streaming / VAD | Laboratorio presencial Vosk en/es con PCM acotado y finales; requiere modelos oficiales importados, pendiente validación; otros idiomas y VAD externo pendientes |
 | Segundo plano | Overlay manual de mejor esfuerzo y FGS microphone presencial explícito; notificación de detención, sin reinicio automático; pendiente prueba física |
@@ -22,6 +22,6 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Verificar los 30 idiomas, descarga/borrado y traducción en modo avión.
 - Probar revocación del overlay, rotación, pantalla bloqueada, texto compartido, cancelación y ausencia de texto en logs.
 - Validar calidad humana, traducciones de cifras/negaciones, RTL y accesibilidad.
-- Integrar ASR local mediante un modelo con licencia verificada. Integrar VoIP propio con proveedor autorizado antes de usar PCM remoto.
+- Integrar ASR local mediante un modelo con licencia verificada. Validar el prototipo app a app y migrar a WebRTC/SIP/Core-Telecom con proveedor autorizado para telefonía pública.
 - Incorporar un servicio visible para sesiones de audio autorizadas y probar rutas Bluetooth y fallo de proceso.
 - Elegir motor Voice Twin, confirmar licencias, alta de voz propia cifrada, revisión y aviso al interlocutor, interrupción y revocación.
