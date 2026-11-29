@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.media.*
 import android.os.Build
 import android.os.IBinder
+import android.net.Uri
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -45,7 +46,12 @@ class LiveInterpreterService:Service() {
         audioManager.mode==AudioManager.MODE_NORMAL
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-        if(intent?.action==ACTION_STOP){stopSession("Sesión detenida; contenido eliminado.");return START_NOT_STICKY}
+        if(intent?.action==ACTION_STOP){
+            val requested=intent.getStringExtra(EXTRA_SESSION)
+            if(requested!=null && requested==activeId)stopSession("Sesión detenida; contenido eliminado.")
+            else if(activeId==null)stopSelf()
+            return START_NOT_STICKY
+        }
         if(activeId!=null)return START_NOT_STICKY
         val id=intent?.getStringExtra(EXTRA_SESSION)
         val state=LiveStore.state.value
@@ -58,8 +64,9 @@ class LiveInterpreterService:Service() {
             val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             setupNotification(manager)
             check(manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL).importance!=NotificationManager.IMPORTANCE_NONE)
-            val stop=PendingIntent.getService(this,ID,Intent(this,LiveInterpreterService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val stop=PendingIntent.getService(this,ID,Intent(this,LiveInterpreterService::class.java).setAction(ACTION_STOP)
+                .setData(Uri.parse("callinterpreter://live/"+id)).putExtra(EXTRA_SESSION,id),
+                PendingIntent.FLAG_IMMUTABLE)
             val open=PendingIntent.getActivity(this,ID+1,Intent(this,LiveInterpreterActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notification=Notification.Builder(this,CHANNEL)
@@ -123,9 +130,15 @@ class LiveInterpreterService:Service() {
                                         check(captureAllowed() && record.activeRecordingConfiguration?.isClientSilenced!=true)
                                         lastCheck=now
                                     }
-                                    val n=record.read(frame,0,frame.size,AudioRecord.READ_BLOCKING)
-                                    if(n<=0)error("Audio no disponible")
-                                    val sample=frame.copyOf(n)
+                                    var offset=0
+                                    while(offset<frame.size && isActive){
+                                        val n=record.read(frame,offset,frame.size-offset,AudioRecord.READ_NON_BLOCKING)
+                                        if(n<0)error("Audio no disponible")
+                                        if(n==0){delay(5);continue}
+                                        offset+=n
+                                    }
+                                    if(!isActive)break
+                                    val sample=frame.copyOf()
                                     if(pcm.trySend(sample).isFailure)sample.fill(0)
                                 }
                             } finally {frame.fill(0);pcm.close()}
@@ -170,7 +183,7 @@ class LiveInterpreterService:Service() {
         }
     }
     private fun stopSession(message:String) {
-        val id=activeId ?: LiveStore.state.value.session
+        val id=activeId
         activeId=null
         worker?.cancel();worker=null
         recorder.get()?.let{runCatching{it.stop()}}

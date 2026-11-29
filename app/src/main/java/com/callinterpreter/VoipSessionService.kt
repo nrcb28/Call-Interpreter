@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.net.Uri
 import android.media.AudioManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -38,7 +39,7 @@ class VoipSessionService:Service() {
     override fun onBind(intent:Intent?):IBinder?=null
     private fun action(id:String,action:String,request:Int):PendingIntent =
         PendingIntent.getService(this,request,Intent(this,VoipSessionService::class.java).setAction(action)
-            .putExtra(OWNER,id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            .setData(Uri.parse("callinterpreter://session/"+id+"/"+request)).putExtra(OWNER,id),PendingIntent.FLAG_IMMUTABLE)
     private fun notification(id:String,connected:Boolean,muted:Boolean):Notification {
         val open=PendingIntent.getActivity(this,NOTIFICATION_ID,Intent(this,VoipLabActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -75,6 +76,7 @@ class VoipSessionService:Service() {
             stopSelf();return START_NOT_STICKY
         }
         owner=request.owner
+        lastMuted=false;lastConnected=false;telecomForeground=false
         try {
             setupNotification(manager)
             check(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
@@ -92,7 +94,7 @@ class VoipSessionService:Service() {
             };controller=c
             c.connect(request.endpoint,request.invite,request.remote,request.native,true)
             VoipServiceStore.setVoice(request.owner){draft,provider->if(draft==null)c.stopSpeech() else c.speakApproved(draft,provider)}
-            observer=scope.launch {
+            observer=scope.launch(start=CoroutineStart.LAZY) {
                 c.state.collect{state->
                     if(owner!=request.owner)return@collect
                     if(state.session==null){finish(state.status);return@collect}
@@ -102,7 +104,7 @@ class VoipSessionService:Service() {
                         manager.notify(NOTIFICATION_ID,notification(request.owner,state.connected,state.muted))
                     }
                 }
-            }
+            }.also{it.start()}
         } catch(e:RuntimeException){finish("No se pudo iniciar el servicio de llamada visible.")}
         return START_NOT_STICKY
     }

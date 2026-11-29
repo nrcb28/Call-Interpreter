@@ -38,7 +38,8 @@ data class VoipState(
 class VoipController(private val context:Context,private val onTelecomReady:()->Unit={}):AutoCloseable {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
-        .readTimeout(0,TimeUnit.SECONDS).pingInterval(20,TimeUnit.SECONDS).build()
+        .readTimeout(0,TimeUnit.SECONDS).pingInterval(20,TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
     private val mutable=MutableStateFlow(VoipState())
     val state=mutable.asStateFlow()
     private val audio=context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -54,7 +55,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         val txAsr=Channel<ShortArray>(100,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0)})
         val txAsrEnabled=AtomicBoolean(false)
         val record=AtomicReference<AudioRecord?>();val track=AtomicReference<AudioTrack?>()
-        var ws:WebSocket?=null;var mediaJob:Job?=null
+        var ws:WebSocket?=null;var mediaJob:Job?=null;var joinWatchdog:Job?=null
         var focus:AudioFocusRequest?=null;var previousMode:Int?=null
         val telecomMute=AtomicBoolean(false)
         var telecom:TelecomBridge?=null
@@ -85,6 +86,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                     .header("Authorization",invite.authorization).build()
                 val s=Session(invite.codec(),remote,native)
                 current=s;mutable.value=VoipState(session=s.id,status="Conectando al relay WSS…",remoteLang=remote,nativeLang=native)
+                s.joinWatchdog=scope.launch{delay(125_000);if(current===s&&!state.value.connected)end("Tiempo de espera agotado; genera una nueva invitación.")}
                 s.ws=client.newWebSocket(request,object:WebSocketListener(){
                     override fun onOpen(webSocket:WebSocket,response:Response) {
                         scope.launch{if(current===s)update(s){it.copy(status="Conectado al relay; esperando participante.")}}
@@ -118,6 +120,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
 
     private fun startMedia(s:Session) {
         if(current!==s || s.mediaJob!=null)return
+        s.joinWatchdog?.cancel();s.joinWatchdog=null
         val attrs=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         s.mediaJob=scope.launch {
@@ -139,7 +142,6 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                     s.focus=focus;s.previousMode=audio.mode
                     audio.mode=AudioManager.MODE_IN_COMMUNICATION
                 }
-                update(s){it.copy(connected=true,status="Llamada propia activa · PCM cifrado")}
                 withContext(Dispatchers.IO){media(s,attrs)}
             } catch(e:CancellationException){throw e}
             catch(e:Exception){if(current===s)end("Llamada interrumpida por error de audio o transporte.")}
@@ -166,10 +168,11 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                 .setBufferSizeInBytes(maxOf(minOut,3200)).setTransferMode(AudioTrack.MODE_STREAM).build()
             track=output;s.track.set(output)
             check(record.state==AudioRecord.STATE_INITIALIZED && output.state==AudioTrack.STATE_INITIALIZED)
-            if(AcousticEchoCanceler.isAvailable()){aec=AcousticEchoCanceler.create(record.audioSessionId);aec?.enabled=true}
+            if(AcousticEchoCanceler.isAvailable())runCatching{aec=AcousticEchoCanceler.create(record.audioSessionId);aec?.enabled=true}
             currentCoroutineContext().ensureActive()
             record.startRecording();output.play()
             check(record.recordingState==AudioRecord.RECORDSTATE_RECORDING)
+            update(s){it.copy(connected=true,status="Llamada propia activa · PCM cifrado")}
             coroutineScope {
                 launch(Dispatchers.IO){
                     val samples=ShortArray(320);var lastCheck=0L
@@ -185,8 +188,9 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                             }
                             var offset=0
                             while(offset<samples.size && isActive){
-                                val n=record.read(samples,offset,samples.size-offset,AudioRecord.READ_BLOCKING)
-                                if(n<=0)error("Audio read failed")
+                                val n=record.read(samples,offset,samples.size-offset,AudioRecord.READ_NON_BLOCKING)
+                                if(n<0)error("Audio read failed")
+                                if(n==0){delay(5);continue}
                                 offset+=n
                             }
                             if(!isActive)break
@@ -232,8 +236,9 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                         try {
                             var offset=0
                             while(offset<pcm.size && isActive){
-                                val n=output.write(pcm,offset,pcm.size-offset,AudioTrack.WRITE_BLOCKING)
-                                if(n<=0)error("Audio write failed")
+                                val n=output.write(pcm,offset,pcm.size-offset,AudioTrack.WRITE_NON_BLOCKING)
+                                if(n<0)error("Audio write failed")
+                                if(n==0){delay(5);continue}
                                 offset+=n
                             }
                         } finally {pcm.fill(0)}
@@ -256,7 +261,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         } finally {
             s.record.compareAndSet(record,null);s.track.set(null)
             runCatching{record.stop()};record.release()
-            track?.let{runCatching{it.stop()};it.release()};aec?.release()
+            track?.let{runCatching{it.stop()};runCatching{it.release()}};runCatching{aec?.release()}
         }
     }
 
@@ -412,14 +417,14 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
     }
     fun toggleMute() {
         val s=current ?: return
-        val muted=!s.muted.get();s.muted.set(muted);if(muted)stopSpeech();update(s){it.copy(muted=muted)}
+        val muted=!s.muted.get();s.muted.set(muted);if(muted)stopSpeech();update(s){it.copy(muted=muted,localPartial=if(muted)"" else it.localPartial)}
     }
     fun end(message:String="Llamada finalizada; contenido eliminado.") {
         val s=current
         if(s!=null)stopSpeech()
         current=null;mutable.value=VoipState(status=message)
         if(s==null)return
-        s.ws?.cancel();s.mediaJob?.cancel()
+        s.ws?.cancel();s.joinWatchdog?.cancel();s.mediaJob?.cancel()
         s.rx.cancel();s.playback.cancel();s.asr.cancel();s.txAsr.cancel()
         s.record.get()?.let{runCatching{it.stop()}}
         s.track.get()?.let{runCatching{it.pause();it.flush();it.stop()}}

@@ -7,6 +7,8 @@ import android.graphics.PixelFormat
 import android.os.IBinder
 import android.provider.Settings
 import android.view.*
+import android.text.TextWatcher
+import android.text.Editable
 import android.widget.*
 import com.callinterpreter.core.Languages
 import kotlinx.coroutines.*
@@ -55,6 +57,18 @@ class ManualOverlayService:Service() {
             }
         }
         root.addView(status);root.addView(from);root.addView(to);root.addView(consent);root.addView(text)
+        var generation=0L
+        fun invalidate(){generation++;job?.cancel();result.text="";status.text="Texto o idioma modificado; vuelve a traducir."}
+        text.addTextChangedListener(object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){invalidate()}
+            override fun afterTextChanged(s:Editable?){}
+        })
+        val listener=object:AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){invalidate()}
+            override fun onNothingSelected(parent:AdapterView<*>?){invalidate()}
+        }
+        from.onItemSelectedListener=listener;to.onItemSelectedListener=listener
         val translate=Button(this).apply {setText("Traducir localmente")}
         root.addView(translate);root.addView(result)
         translate.setOnClickListener {
@@ -63,14 +77,19 @@ class ManualOverlayService:Service() {
             if(input.isEmpty())return@setOnClickListener
             val a=Languages.all[from.selectedItemPosition].tag
             val b=Languages.all[to.selectedItemPosition].tag
-            job?.cancel();result.text="";status.text="Procesando…"
+            job?.cancel();val epoch=++generation;result.text="";status.text="Procesando…"
             job=scope.launch {
-                try {result.text=engine.translate(input,a,b);status.text="Traducción local · "+b}
+                try {
+                    val output=withTimeoutOrNull(6000){engine.translate(input,a,b)}
+                    if(epoch==generation&&consent.isChecked&&Settings.canDrawOverlays(this@ManualOverlayService)){
+                        result.text=output.orEmpty();status.text=if(output==null)"Tiempo de espera agotado." else "Traducción local · "+b
+                    }
+                }
                 catch(e:CancellationException){throw e}
-                catch(e:Exception){status.text="Modelo no disponible; prepara el paquete en la app."}
+                catch(e:Exception){if(epoch==generation)status.text="Modelo no disponible; prepara el paquete en la app."}
             }
         }
-        consent.setOnCheckedChangeListener { _,checked -> if(!checked){job?.cancel();text.setText("");result.text="";status.text="Autorización retirada."} }
+        consent.setOnCheckedChangeListener { _,checked -> if(!checked){generation++;job?.cancel();text.setText("");result.text="";status.text="Autorización retirada."} }
         root.addView(Button(this).apply{setText("Abrir aplicación");setOnClickListener{startActivity(Intent(this@ManualOverlayService,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stopSelf()}})
         root.addView(Button(this).apply{setText("Cerrar y borrar");setOnClickListener{stopSelf()}})
         try {
