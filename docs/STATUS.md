@@ -83,3 +83,5 @@ Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada 
 - Preferencias locales explícitas sin datos de conversación; subtítulos grandes y PiP vinculados a una sesión, sin captura de otras apps.
 - SIP web: pistas propias local/remota, subtítulos autorizados con servidor privado ASR/MT. API de traducción textual, capacidades y sesiones acotadas con permisos, caducidad y revocación. CLI de administración y ejemplo de proxy privado. No despliegue real ni prueba PBX.
 - WebRTC nativo con medios interpretados, síntesis SIP, internacionalización total, perfiles múltiples y beta instalable siguen pendientes. No se ha verificado build Android.
+
+- Android: pantalla independiente de traducción con API propia, HTTPS, token temporal translate y aprobación por petición. No fallback automático ni historial enviado. Sin verificación de build o conexión real.

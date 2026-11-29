@@ -47,3 +47,5 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - Whisper chunker: silencio, mínimo de voz, duración máxima, discontinuidad, cancelación, modelo ausente y presión de recursos. Comprobar latencia y calentamiento reales.
 - PiP: sesión incorrecta, bloqueo, salida, cierre de sesión y soporte OEM. Preferencias: restauración, ausencia de texto/secretos y reset.
 - Caption API: permiso incorrecto, TTL, revocación, root rechazado en inferencia, tamaño y formato PCM, rate-limit, ocupación del motor, no logs ni egress, administración no accesible desde proxy. Prueba con modelos reales y dos extensiones SIP; no declarar producción sin auditoría.
+
+- Android API client: invalid cert, redirects, expired/revoked token, wrong scope, malformed/oversize response, leaving Activity, no implicit fallback, no transmission until explicit authorization.

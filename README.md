@@ -57,3 +57,5 @@ La variante opcional PocketTTS permite inscribir una referencia de voz propia ci
 - Session-bound large and PiP subtitles; explicit local preferences without conversation or consent storage.
 - Private SIP track captions using AudioWorklet and self-hosted offline ASR/translation. Scoped session credentials, expiry, revocation, per-token rate and global inference limits. No public cloud fallback. See [API documentation](docs/API.md) and [deployment example](deploy/README.md).
 - Native WebRTC media interpretation and fully validated builds remain pending. No APK or infrastructure deployment is claimed.
+
+Android also includes an optional private text API screen. Issue a token with `python caption_server/admin.py issue --scope translate --ttl 900`; never paste the administrative token. No server is configured by default.
