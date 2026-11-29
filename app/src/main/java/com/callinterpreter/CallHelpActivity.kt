@@ -68,7 +68,8 @@ class CallHelpActivity:ComponentActivity(){
                     TextButton(onClick={official("https://support.google.com/pixelphone/answer/16477051?hl=es")}){Text("Guía oficial de traducción de llamadas Pixel")}
                 }
                 SectionHeading("2. Asistente manual","Escribe texto, traduce y revisa una respuesta; copia o muestra una traducción terminada en PiP si el teléfono lo admite.")
-                Button(onClick={setResult(RESULT_OK);finish()},modifier=Modifier.fillMaxWidth()){Text("Abrir traductor manual")}
+                if(callingActivity!=null)Button(onClick={setResult(RESULT_OK);finish()},modifier=Modifier.fillMaxWidth()){Text("Abrir traductor manual")}
+                else Text("Regresa a Inicio > Llamadas > Asistente manual para abrirlo.")
                 Text("La ventana flotante no escucha otras apps. No hace falta conceder superposición para traducir texto.")
                 SectionHeading("3. Probar traducción real en el dispositivo","Prueba del motor neuronal con texto fijo, sin micrófono, relay ni simulación.")
                 Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

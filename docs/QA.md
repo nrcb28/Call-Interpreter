@@ -60,3 +60,5 @@ Record actual device/OS/model version and pass/fail; never report planned result
 ## 0.6.6 gates
 - Call help reachable from Home, Calls, Settings; OEM settings intents fail gracefully, strict offline hides official web links. Verify test uses real EN/ES model, absent-model state, cancellation and no network fallback. No simulated test result.
 - VoIP preflight: change languages/engine, return from import, absent ASR, missing MT, direct Whisper English, timeout, model-ready case; never auto-connect, require explicit voice-only acknowledgement if not ready, reset consent on endpoint/code changes. Validate on two devices. Ordinary Google Phone incoming call must not trigger capture or claim live translation.
+
+CallReadinessTest covers absent engine, unknown/absent MT, pending check, ready case, consent and explicit degraded connection. Hardware and runtime readiness can still change after the check.

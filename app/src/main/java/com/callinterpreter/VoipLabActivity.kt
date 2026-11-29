@@ -30,6 +30,7 @@ import com.callinterpreter.core.SpokenDraft
 import com.callinterpreter.core.SpokenReply
 import com.callinterpreter.core.OfflinePhrases
 import com.callinterpreter.core.AsrChoice
+import com.callinterpreter.core.CallReadiness
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
@@ -97,7 +98,7 @@ class VoipLabActivity:ComponentActivity() {
                     val available=RuntimePolicy.choose(this@VoipLabActivity,remote,callAsr)
                     val direct=available==AsrChoice.WHISPER&&native=="en"
                     val mt=if(direct||remote==native)true else if(BuildConfig.MLKIT_INCLUDED)withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(remote)&&engine.ready(native)} else false
-                    val ok=available!=null&&mt==true
+                    val ok=CallReadiness.ready(available,mt)
                     prepared=ok
                     checkText=buildString{
                         append(if(available==null)"Falta un modelo ASR compatible o recursos suficientes." else "Motor RX previsto: "+available.name+".")
@@ -162,7 +163,7 @@ class VoipLabActivity:ComponentActivity() {
                     }}
                     Text("ASR remoto: Vosk si está preparado; Whisper multilingüe por fragmentos si falta Vosk y hay recursos. Si no hay motor compatible, continúa la voz humana.")
                     Row{Checkbox(consent,{consent=it});Text("He informado al interlocutor de la traducción, autorizo mi micrófono y acepto el relay seleccionado.",modifier=Modifier.padding(top=8.dp))}
-                    Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=consent&&(prepared==true||prepared==false&&allowVoiceOnly)&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(if(prepared==true)"Conectar con subtítulos previstos" else "Conectar sin garantía de traducción")}
+                    Button(onClick={connect(endpoint,code,remote,native,consent,callAsr);consent=false},enabled=CallReadiness.mayConnect(prepared,allowVoiceOnly,consent)&&code.length==43&&endpoint.startsWith("wss://"),modifier=Modifier.fillMaxWidth()){Text(if(prepared==true)"Conectar con subtítulos previstos" else "Conectar sin garantía de traducción")}
                 }else{
                     Text("Puedes cambiar de aplicación. La notificación permite volver y colgar. Android puede interrumpir el servicio.")
                     OutlinedButton(onClick={startActivity(Intent(this@VoipLabActivity,CaptionActivity::class.java).putExtra("kind","voip").putExtra("session",s.session))},enabled=s.connected,modifier=Modifier.fillMaxWidth()){Text("Abrir subtítulos grandes/flotantes")}
