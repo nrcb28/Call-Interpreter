@@ -43,7 +43,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
     private val audio=context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     @Volatile private var current:Session?=null
 
-    private class Session(val codec:SecureMedia,val remoteLang:String,val nativeLang:String,val asr:AsrChoice) {
+    private class Session(val codec:SecureMedia,val remoteLang:String,val nativeLang:String,val asrChoice:AsrChoice) {
         val id=UUID.randomUUID().toString()
         val droppedTx=AtomicLong();val droppedRx=AtomicLong()
         val muted=AtomicBoolean(false);val asrEnabled=AtomicBoolean(false)
@@ -368,7 +368,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
 
     private suspend fun remoteInterpreter(s:Session) {
         val models=VoskModels(context);val translator=LocalTranslation()
-        val selected=RuntimePolicy.choose(context,s.remoteLang,s.asr)
+        val selected=RuntimePolicy.choose(context,s.remoteLang,s.asrChoice)
         if(selected==AsrChoice.WHISPER){remoteWhisper(s);return}
         if(selected!=AsrChoice.VOSK){
             update(s){it.copy(interpreter="Prepara Vosk remoto o Whisper multilingüe; voz humana disponible.")};return
