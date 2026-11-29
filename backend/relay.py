@@ -6,6 +6,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from anyio import CancelScope
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
@@ -148,9 +149,10 @@ async def endpoint(ws: WebSocket) -> None:
     finally:
         for task in tasks:
             task.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
-        await leave(room_id, room, peer)
+        with CancelScope(shield=True):
+            await leave(room_id, room, peer)
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
 
 async def health(_request):
     return JSONResponse({"status": "ok", "protocol": 1})
