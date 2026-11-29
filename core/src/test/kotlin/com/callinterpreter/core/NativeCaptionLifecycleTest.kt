@@ -1,0 +1,54 @@
+package com.callinterpreter.core
+import kotlin.test.*
+
+class NativeCaptionLifecycleTest{
+    private val id=NativeCaptionPolicy.PACKAGE+":id/live_caption_text"
+    private val other=NativeCaptionPolicy.PACKAGE+":id/caption_text"
+    @Test fun noTextBeforeTwoSeparatePhases(){
+        val m=NativeCaptionLifecycle{0}
+        m.probe();m.candidate(id);m.arm(id);m.accept(id,"hello")
+        assertEquals(0,m.state.phase);assertEquals("",m.state.caption)
+        m.connected(true);m.probe();m.accept(id,"hello");m.arm(id)
+        assertEquals(1,m.state.phase);assertEquals("",m.state.caption)
+        m.candidate("com.example:id/live_caption_text")
+        assertTrue(m.state.candidates.isEmpty())
+        m.candidate(id);m.candidate(id);assertEquals(listOf(id),m.state.candidates)
+        m.arm(other);assertEquals(1,m.state.phase)
+        m.arm(id);m.accept(other,"wrong");assertEquals("",m.state.caption)
+        m.accept(id,"  hello ");assertEquals("hello",m.state.caption)
+        m.accept(id,"\u0000");assertEquals("hello",m.state.caption)
+    }
+    @Test fun expiresAtExactBoundary(){
+        var time=0L
+        val m=NativeCaptionLifecycle{time}
+        m.connected(true);m.probe();m.candidate(id)
+        time=90000;m.arm(id)
+        assertEquals(0,m.state.phase);assertTrue(m.state.candidates.isEmpty())
+        m.probe();m.candidate(id);m.arm(id);m.accept(id,"hello")
+        time+=599999;assertTrue(m.valid(true,false))
+        time++;assertFalse(m.valid(true,false));assertEquals("",m.state.caption)
+    }
+    @Test fun callEndLockDisconnectInvalidateAndClear(){
+        val m=NativeCaptionLifecycle{0}
+        fun arm(){m.connected(true);m.probe();m.candidate(id);m.arm(id);m.accept(id,"hello")}
+        arm();val first=m.state.epoch
+        assertFalse(m.valid(false,false));assertTrue(m.state.epoch>first);assertEquals("",m.state.caption)
+        m.accept(id,"late");assertEquals("",m.state.caption)
+        arm();assertFalse(m.valid(true,true));assertNull(m.state.selected)
+        arm();m.connected(false);assertFalse(m.state.connected);assertEquals(0,m.state.phase);assertEquals("",m.state.caption)
+    }
+    @Test fun cannotRestartAnActiveSessionWithoutStopping(){
+        val m=NativeCaptionLifecycle{0}
+        m.connected(true);m.probe();m.candidate(id);m.arm(id)
+        val state=m.state;m.probe();assertEquals(state,m.state)
+        m.stop();m.probe();assertTrue(m.state.epoch>state.epoch);assertTrue(m.state.candidates.isEmpty())
+    }
+    @Test fun duplicateDoesNotRenewObservation(){
+        var time=0L
+        val m=NativeCaptionLifecycle{time}
+        m.connected(true);m.probe();m.candidate(id);m.arm(id)
+        time=100;m.accept(id,"hello");time=200;m.accept(id,"hello")
+        assertEquals(100L,m.state.observedAt)
+        m.accept(id,"next");assertEquals(200L,m.state.observedAt)
+    }
+}

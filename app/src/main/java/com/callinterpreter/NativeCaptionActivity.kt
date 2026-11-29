@@ -2,6 +2,10 @@ package com.callinterpreter
 
 import android.app.KeyguardManager
 import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Build
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -29,6 +33,8 @@ import kotlinx.coroutines.*
 class NativeCaptionActivity:ComponentActivity(){
     private var mini by mutableStateOf(false)
     private var notice by mutableStateOf("")
+    private var registered=false
+    private val screenOff=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){NativeCaptionSession.stop("Pantalla apagada.");finish()}}
     private fun callActive()=(getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_IN_CALL
     private fun locked()=(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
     private fun copy(text:String){
@@ -45,6 +51,9 @@ class NativeCaptionActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         NativeCaptionSession.stop()
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        registered=true
         setContent{InterpreterTheme{
             val s by NativeCaptionSession.state.collectAsState()
             val prefs=remember{PreferenceStore(this@NativeCaptionActivity).load()}
@@ -54,6 +63,14 @@ class NativeCaptionActivity:ComponentActivity(){
             var verified by remember(s.epoch){mutableStateOf(false)}
             var chosen by remember(s.epoch){mutableStateOf("")}
             var inCall by remember{mutableStateOf(false)}
+            var modelsReady by remember(source,target){mutableStateOf<Boolean?>(null)}
+            LaunchedEffect(source,target,s.phase){
+                if(s.phase==0){
+                    modelsReady=null
+                    modelsReady=try{withTimeoutOrNull(6000){val engine=LocalTranslation();engine.ready(source)&&engine.ready(target)}==true}
+                    catch(e:CancellationException){throw e}catch(e:Exception){false}
+                }
+            }
             var translated by remember(s.epoch){mutableStateOf("")}
             var translatedOriginal by remember(s.epoch){mutableStateOf("")}
             var error by remember(s.epoch){mutableStateOf("")}
@@ -61,9 +78,7 @@ class NativeCaptionActivity:ComponentActivity(){
             LaunchedEffect(Unit){
                 while(isActive){
                     inCall=callActive()
-                    val state=NativeCaptionSession.state.value
-                    if(state.phase!=0&&(!inCall||locked()||SystemClock.elapsedRealtime()>=state.expires))
-                        NativeCaptionSession.stop("Llamada finalizada, bloqueo o tiempo agotado.")
+                    NativeCaptionSession.valid(inCall,locked())
                     delay(500)
                 }
             }
@@ -104,8 +119,10 @@ class NativeCaptionActivity:ComponentActivity(){
                         LanguagePicker("Mi idioma",target,{target=it;consent=false})
                         OutlinedButton(onClick=::settings,modifier=Modifier.fillMaxWidth()){Text("Gestionar servicio de accesibilidad")}
                         Text("En Ajustes, activa Subtítulos automáticos y subtitular llamadas. Android puede impedir autorizar este servicio; no desactives protecciones.")
+                        Text(when(modelsReady){true->"Paquetes locales preparados";false->"Faltan modelos o no se pudieron comprobar.";null->"Comprobando modelos locales…"})
+                        if(modelsReady==false)OutlinedButton(onClick={NativeCaptionSession.stop();startActivity(Intent(this@NativeCaptionActivity,SetupActivity::class.java))}){Text("Preparar idiomas")}
                         Row{Checkbox(consent,{consent=it});Text("He informado a todos los participantes. Autorizo esta prueba local, visible y temporal.")}
-                        Button(onClick={NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
+                        Button(onClick={NativeCaptionSession.probe();consent=false},enabled=s.connected&&inCall&&consent&&source!=target&&BuildConfig.MLKIT_INCLUDED&&modelsReady==true,modifier=Modifier.fillMaxWidth()){Text("Buscar vista de subtítulos (90 s)")}
                     }
                     if(s.phase==1){
                         Text("La búsqueda solo comprueba identificadores de vistas; no lee el texto. Haz que el interlocutor diga una frase de prueba sin información privada.")
@@ -127,11 +144,12 @@ class NativeCaptionActivity:ComponentActivity(){
                 if(s.phase==1&&mini)Text("Vistas candidatas: "+s.candidates.size+". Amplía para revisar.")
                 if(s.phase==2){
                     if(!mini&&translatedOriginal.isNotBlank())Text(translatedOriginal,style=MaterialTheme.typography.bodyMedium)
+                    if(translatedOriginal.isNotBlank()&&translatedOriginal!=s.caption)Text("Traducción anterior · actualizando…",style=MaterialTheme.typography.labelSmall)
                     Text(translated.ifBlank{error.ifBlank{"Esperando subtítulos…"}},style=MaterialTheme.typography.titleLarge)
                     if(!mini){
                         Text("Texto provisional del sistema; puede estar incompleto o repetirse. Comprueba el significado.")
-                        if(replies.isNotEmpty())SectionHeading("Respuestas sugeridas","Revisa y copia para pegar manualmente en Escribir respuestas durante llamadas.")
-                        replies.forEach{(foreign,native)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                        if(translatedOriginal==s.caption&&replies.isNotEmpty())SectionHeading("Respuestas sugeridas","Revisa y copia para pegar manualmente en Escribir respuestas durante llamadas.")
+                        if(translatedOriginal==s.caption)replies.forEach{(foreign,native)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                             Text(native);Text(foreign,style=MaterialTheme.typography.titleMedium)
                             OutlinedButton(onClick={copy(foreign)}){Text("Copiar respuesta en inglés")}
                         }}}
@@ -145,5 +163,5 @@ class NativeCaptionActivity:ComponentActivity(){
         super.onPictureInPictureModeChanged(isInPictureInPictureMode,newConfig);mini=isInPictureInPictureMode
     }
     override fun onStop(){if(!isInPictureInPictureMode)NativeCaptionSession.stop();super.onStop()}
-    override fun onDestroy(){NativeCaptionSession.stop();super.onDestroy()}
+    override fun onDestroy(){if(registered)runCatching{unregisterReceiver(screenOff)};NativeCaptionSession.stop();super.onDestroy()}
 }

@@ -65,6 +65,20 @@ class CompatibilitySmokeTest {
         ManualCaptionHandoff.clear()
         assertNull(ManualCaptionHandoff.take(second))
     }
+    @Test fun nativeCaptionStartsIdleAndRecreatesWithoutCapture(){
+        ActivityScenario.launch(NativeCaptionActivity::class.java).use{scenario->
+            scenario.onActivity{
+                assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+                assertEquals(0,NativeCaptionSession.state.value.phase)
+                assertEquals("",NativeCaptionSession.state.value.caption)
+                assertFalse(VoipServiceStore.isActive())
+                assertNull(LiveStore.state.value.session)
+            }
+            scenario.recreate()
+            scenario.onActivity{assertEquals(0,NativeCaptionSession.state.value.phase);assertEquals("",NativeCaptionSession.state.value.caption)}
+        }
+        assertEquals(0,NativeCaptionSession.state.value.phase)
+    }
     @Test fun languageCatalogHasUniqueTags(){
         val tags=com.callinterpreter.core.Languages.all.map{it.tag}
         assertEquals(30,tags.size)

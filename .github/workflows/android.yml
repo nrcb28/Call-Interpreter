@@ -196,7 +196,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
   emulator-smoke:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

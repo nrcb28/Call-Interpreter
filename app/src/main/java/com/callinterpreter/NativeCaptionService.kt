@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.media.AudioManager
 import android.os.Build
-import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import com.callinterpreter.core.NativeCaptionPolicy
 
@@ -16,11 +15,8 @@ class NativeCaptionService:AccessibilityService(){
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
         val s=NativeCaptionSession.state.value
         if(s.phase==0||event==null)return
-        if(SystemClock.elapsedRealtime()>=s.expires||
-            (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked||
-            (getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_IN_CALL){
-            NativeCaptionSession.stop("Llamada finalizada, bloqueo o tiempo agotado.");return
-        }
+        if(!NativeCaptionSession.valid((getSystemService(AUDIO_SERVICE) as AudioManager).mode==AudioManager.MODE_IN_CALL,
+            (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked))return
         if(event.packageName?.toString()!=NativeCaptionPolicy.PACKAGE||event.isPassword||
             event.eventType !in setOf(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED))return
         if(Build.VERSION.SDK_INT>=34&&event.isAccessibilityDataSensitive)return
