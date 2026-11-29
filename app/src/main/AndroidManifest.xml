@@ -16,6 +16,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
         </activity>
+        <activity android:name=".PhoneBridgeActivity" android:exported="false" android:supportsPictureInPicture="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
         <activity android:name=".CallHelpActivity" android:exported="false"/>
         <activity android:name=".SetupActivity" android:exported="false"/>
         <activity android:name=".LocalDocumentActivity" android:exported="false"/>

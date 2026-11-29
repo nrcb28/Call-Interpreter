@@ -95,6 +95,7 @@ class CallHelpActivity:ComponentActivity(){
                 FeatureTile("Interpretación presencial","Configurar/importar modelos, iniciar y verificar subtítulos",R.drawable.ic_ci_mic){open(Intent(this@CallHelpActivity,LiveInterpreterActivity::class.java))}
                 FeatureTile("Whisper","Importar un modelo local o probar un WAV autorizado",R.drawable.ic_ci_mic){open(Intent(this@CallHelpActivity,WhisperActivity::class.java))}
                 if(!BuildConfig.STRICT_OFFLINE){
+                    FeatureTile("Teléfono con centralita privada","Prototipo de subtítulos de llamadas encaminadas por una PBX propia",R.drawable.ic_ci_call){open(Intent(this@CallHelpActivity,PhoneBridgeActivity::class.java))}
                     SectionHeading("5. Llamadas propias por Internet o red privada","No usa tu número SIM ni recibe llamadas normales. Requiere dos instancias y un relay WSS propio previamente desplegado.")
                     Text("En ambos teléfonos: prepara modelos e idiomas, introduce la misma dirección WSS e invitación nueva, informa a ambas personas y conecta. Configura inglés como idioma del interlocutor y español como tu idioma. Habla y comprueba original, traducción provisional y definitiva. Si el motor no está listo, la app avisa antes de conectar.")
                     FeatureTile("Configurar llamada VoIP","Abrir conexión privada y comprobación previa",R.drawable.ic_ci_call){open(Intent(this@CallHelpActivity,VoipLabActivity::class.java))}
