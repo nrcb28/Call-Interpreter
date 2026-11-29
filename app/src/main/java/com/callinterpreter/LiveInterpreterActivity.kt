@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.*
+import com.callinterpreter.core.AsrChoice
 
 class LiveInterpreterActivity:ComponentActivity() {
     private var status by mutableStateOf("")
@@ -60,10 +61,10 @@ class LiveInterpreterActivity:ComponentActivity() {
             finally {LiveStore.endImport();version++}
         }
     }
-    private fun start(source:String,target:String,consent:Boolean) {
+    private fun start(source:String,target:String,consent:Boolean,choice:AsrChoice) {
         if(!consent || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
         if(VoipServiceStore.isActive()){status="Ya hay una llamada propia activa.";return}
-        if(!models.ready(source)){status="Importa primero el modelo ASR de origen.";return}
+        val engine=RuntimePolicy.choose(this,source,choice)?:run{status="No hay motor preparado compatible con los recursos actuales.";return}
         if((getSystemService(AUDIO_SERVICE) as AudioManager).mode!=AudioManager.MODE_NORMAL){status="No se permite durante comunicaciones activas.";return}
         val missing=mutableListOf<String>()
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.RECORD_AUDIO)
@@ -74,7 +75,7 @@ class LiveInterpreterActivity:ComponentActivity() {
         if(!manager.areNotificationsEnabled() || manager.getNotificationChannel(LiveInterpreterService.CHANNEL).importance==NotificationManager.IMPORTANCE_NONE){
             status="Activa las notificaciones para poder detener la sesión desde segundo plano.";return
         }
-        val id=LiveStore.reserve(source,target) ?: return
+        val id=LiveStore.reserve(source,target,engine) ?: return
         try {
             startForegroundService(Intent(this,LiveInterpreterService::class.java)
                 .setAction(LiveInterpreterService.ACTION_START).putExtra(LiveInterpreterService.EXTRA_SESSION,id))
@@ -87,6 +88,7 @@ class LiveInterpreterActivity:ComponentActivity() {
         setContent {MaterialTheme {
             val s by LiveStore.state.collectAsState()
             var source by remember {mutableStateOf("en")}
+            var choice by remember{mutableStateOf(AsrChoice.AUTO)}
             var target by remember {mutableStateOf("es")}
             var consent by remember {mutableStateOf(false)}
             var hash by remember {mutableStateOf("")}
@@ -98,7 +100,10 @@ class LiveInterpreterActivity:ComponentActivity() {
                 Text(if(VoskRuntime.included)"Experimental · Vosk local · no Google Teléfono ni VoIP" else "Edición Lite: Vosk no incluido. Usa dictado local de Android si está disponible.")
                 Text("La sesión de micrófono solo comienza desde esta pantalla con autorización y notificación. No se graba un archivo.")
                 if(!active){
-                    Text("Idioma ASR de origen")
+                    Text("Motor de reconocimiento")
+                    AsrChoice.entries.forEach{item->Row{RadioButton(choice==item,{choice=item;consent=false});Text(item.name,modifier=Modifier.padding(top=10.dp))}}
+                    Text("AUTO prioriza Vosk. Whisper exige modelo multilingüe y recursos suficientes; procesa fragmentos de hasta seis segundos y detecta idioma acústico por fragmento.")
+                    Text("Idioma ASR de origen (Vosk)")
                     LanguagePicker("Origen ASR (15 modelos candidatos)",source,{source=it;hash=""},VoskModels.catalog.keys)
                     LanguagePicker("Traducción a",target,{target=it})
                     Text("Modelo: "+VoskModels.catalog[source])
@@ -111,9 +116,9 @@ class LiveInterpreterActivity:ComponentActivity() {
                     } else OutlinedButton(onClick={removeConfirm=true},enabled=!s.importing){Text(stringResource(R.string.ui_remove_model))}
                     Text("Prepara también los modelos de traducción de ambos idiomas desde el centro de idiomas principal.")
                     Row{Checkbox(consent,{consent=it});Text("Autorizo el micrófono para esta conversación presencial y he informado a los participantes.",modifier=Modifier.padding(top=8.dp))}
-                    Button(onClick={start(source,target,consent);consent=false},enabled=ready&&consent&&!s.importing,modifier=Modifier.fillMaxWidth()){Text("Iniciar interpretación continua")}
+                    Button(onClick={start(source,target,consent,choice);consent=false},enabled=RuntimePolicy.choose(this@LiveInterpreterActivity,source,choice)!=null&&consent&&!s.importing,modifier=Modifier.fillMaxWidth()){Text("Iniciar interpretación continua")}
                 } else {
-                    Text("Origen: "+s.source+" → "+s.target)
+                    Text("Motor: "+s.engine.name+" · "+(if(s.engine==AsrChoice.WHISPER)"detección acústica" else s.source)+" → "+s.target)
                     Button(onClick={stop();consent=false},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_stop_clear))}
                     Text("Puedes ir a Inicio o bloquear la pantalla; Android puede detener el servicio. La notificación permite volver y detener.")
                 }
@@ -124,7 +129,7 @@ class LiveInterpreterActivity:ComponentActivity() {
                 if(active)Text("Nivel de entrada relativo: "+s.inputDbfs+" dBFS (no dB SPL)")
                 s.turns.asReversed().forEach{turn->Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(12.dp)){
-                        Text(stringResource(R.string.ui_original),style=MaterialTheme.typography.labelMedium);Text(turn.original)
+                        Text(stringResource(R.string.ui_original)+(turn.language?.let{" · "+it}?:""),style=MaterialTheme.typography.labelMedium);Text(turn.original)
                         Text(stringResource(R.string.ui_translation),style=MaterialTheme.typography.labelMedium);Text(turn.translation?:"Procesando…")
                     }
                 }}

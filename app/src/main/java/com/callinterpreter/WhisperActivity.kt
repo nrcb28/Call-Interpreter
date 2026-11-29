@@ -33,7 +33,8 @@ class WhisperActivity:ComponentActivity(){
     private var work:Job?=null
     private val model by lazy{File(noBackupFilesDir,"whisper-multilingual.bin")}
     private val modelPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null && !busy)runTask{
+        if(uri!=null && !busy && LiveStore.beginImport())runTask{
+            try{
             val expected=hash
             require(expected.matches(Regex("[a-fA-F0-9]{64}")))
             withContext(Dispatchers.IO){
@@ -57,11 +58,13 @@ class WhisperActivity:ComponentActivity(){
                 }finally{stage.delete()}
             }
             ready=true;hash="";status="Archivo verificado; compatibilidad se comprobará al transcribir."
+            }finally{LiveStore.endImport()}
         }
     }
     private val audioPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val allowed=consent;consent=false
-        if(uri!=null && allowed && !busy && model.exists())runTask{
+        if(uri!=null && allowed && !busy && model.exists() && LiveStore.beginImport())runTask{
+            try{
             val result=withContext(Dispatchers.IO){
                 val bytes=contentResolver.openInputStream(uri)!!.use{stream->
                     val out=java.io.ByteArrayOutputStream()
@@ -79,6 +82,7 @@ class WhisperActivity:ComponentActivity(){
                 try{WhisperEngine.transcribe(model.absolutePath,floats)}finally{floats.fill(0f)}
             }
             text=result.getOrNull(1).orEmpty().take(10000);status="Idioma acústico detectado: "+result.getOrNull(0).orEmpty()
+            }finally{LiveStore.endImport()}
         }
     }
     private fun runTask(action:suspend ()->Unit){
@@ -107,7 +111,7 @@ class WhisperActivity:ComponentActivity(){
                         OutlinedTextField(hash,{hash=it.take(64)},label={Text("SHA-256 verificado")},singleLine=true)
                         Button(onClick={modelPicker.launch(arrayOf("application/octet-stream","*/*"))},enabled=!busy&&hash.length==64){Text(stringResource(R.string.ui_import_model))}
                     }else{
-                        OutlinedButton(onClick={ready=!model.delete();text="";status=if(ready)"No se pudo borrar." else "Modelo retirado."},enabled=!busy){Text(stringResource(R.string.ui_remove_model))}
+                        OutlinedButton(onClick={if(LiveStore.beginImport()){try{ready=!model.delete();text="";status=if(ready)"No se pudo borrar." else "Modelo retirado."}finally{LiveStore.endImport()}}},enabled=!busy){Text(stringResource(R.string.ui_remove_model))}
                         Row{Checkbox(approved,{approved=it});Text("Tengo autorización para procesar este audio.")}
                         Button(onClick={consent=approved;approved=false;audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/*"))},
                             enabled=approved&&!busy&&!VoipServiceStore.isActive()&&LiveStore.state.value.session==null){Text("Transcribir archivo local")}

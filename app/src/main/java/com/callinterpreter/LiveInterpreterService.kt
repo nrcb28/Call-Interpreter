@@ -15,9 +15,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
 import org.json.JSONObject
-import com.callinterpreter.core.AsrFrame
-import com.callinterpreter.core.StreamContinuity
-import com.callinterpreter.core.AudioLevel
+import com.callinterpreter.core.*
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -83,7 +81,7 @@ class LiveInterpreterService:Service() {
         }
         worker=scope.launch {
             var end="Sesión terminada."
-            try {withContext(Dispatchers.IO){runCapture(id,state.source,state.target)}}
+            try {withContext(Dispatchers.IO){runCapture(id,state.source,state.target,state.engine)}}
             catch(e:CancellationException){throw e}
             catch(e:Exception){end="Interpretación detenida: revisa micrófono, modelos y recursos."}
             catch(e:LinkageError){end="Motor nativo no compatible con este dispositivo."}
@@ -97,13 +95,15 @@ class LiveInterpreterService:Service() {
         return START_NOT_STICKY
     }
     @SuppressLint("MissingPermission")
-    private suspend fun runCapture(id:String,source:String,target:String) {
+    private suspend fun runCapture(id:String,source:String,target:String,engine:AsrChoice) {
         val models=VoskModels(this)
-        check(models.ready(source))
+        check(RuntimePolicy.choose(this,source,engine)==engine)
         val translator=LocalTranslation()
-        check(translator.ready(source) && translator.ready(target))
-        VoskModel(models.location(source).absolutePath).use { model ->
-            model.recognizer(16000f).use { recognizer ->
+        check(translator.ready(target) && (engine==AsrChoice.WHISPER || translator.ready(source)))
+        val model=if(engine==AsrChoice.VOSK)VoskModel(models.location(source).absolutePath)else null
+        try {
+            val recognizer=model?.recognizer(16000f)
+            try {
                 currentCoroutineContext().ensureActive()
                 check(captureAllowed())
                 val minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
@@ -121,7 +121,7 @@ class LiveInterpreterService:Service() {
                     currentCoroutineContext().ensureActive()
                     record.startRecording()
                     check(record.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-                    LiveStore.update(id){it.copy(status="Escuchando presencialmente · Vosk local")}
+                    LiveStore.update(id){it.copy(status="Escuchando presencialmente · "+engine.name+" local")}
                     coroutineScope {
                         launch(Dispatchers.IO) {
                             val frame=ShortArray(320)
@@ -148,6 +148,7 @@ class LiveInterpreterService:Service() {
                             } finally {frame.fill(0);pcm.close()}
                         }
                         launch(Dispatchers.Default) {
+                            if(recognizer==null){decodeWhisper(id,pcm,finals,dropped);return@launch}
                             var turnId=0L;var partialTime=0L;val continuity=StreamContinuity()
                             try {
                                 for(packet in pcm){
@@ -175,7 +176,7 @@ class LiveInterpreterService:Service() {
                         }
                         launch(Dispatchers.IO) {
                             for(turn in finals){
-                                val translation=try {withTimeoutOrNull(4000){translator.translate(turn.original,source,target)}}
+                                val translation=try {withTimeoutOrNull(4000){translator.translate(turn.original,turn.language?:source,target)}}
                                     catch(e:CancellationException){throw e}
                                     catch(e:Exception){null}
                                 LiveStore.update(id){s->s.copy(turns=s.turns.map{if(it.id==turn.id)it.copy(translation=translation ?: "Traducción no disponible; conserva el original.") else it},dropped=dropped.get())}
@@ -187,8 +188,50 @@ class LiveInterpreterService:Service() {
                     runCatching {record.stop()};record.release()
                     pcm.cancel();finals.cancel()
                 }
+            }finally{recognizer?.close()}
+        }finally{model?.close()}
+    }
+    private suspend fun decodeWhisper(id:String,pcm:Channel<AsrFrame<ShortArray>>,finals:Channel<LiveTurn>,dropped:AtomicLong){
+        val chunks=Channel<FloatArray>(2,BufferOverflow.DROP_OLDEST,onUndeliveredElement={it.fill(0f);dropped.incrementAndGet()})
+        try{
+            coroutineScope{
+                launch(Dispatchers.Default){
+                    val continuity=StreamContinuity()
+                    SpeechChunker().use{chunker->
+                        try{
+                            for(packet in pcm){
+                                try{
+                                    if(continuity.observe(packet.sequence)){
+                                        chunker.reset();LiveStore.update(id){it.copy(asrResets=continuity.resets,partial="")}
+                                    }
+                                    val chunk=chunker.accept(packet.payload)
+                                    if(chunk!=null&&chunks.trySend(chunk).isFailure)chunk.fill(0f)
+                                }finally{packet.payload.fill(0)}
+                            }
+                        }finally{chunks.close()}
+                    }
+                }
+                launch(Dispatchers.Default){
+                    var turnId=0L
+                    for(chunk in chunks){
+                        try{
+                            if(RuntimePolicy.tier(this@LiveInterpreterService)!=QualityTier.FULL)
+                                error("Insufficient resources for Whisper")
+                            val result=WhisperEngine.transcribe(RuntimePolicy.whisperModel(this@LiveInterpreterService).absolutePath,chunk)
+                            ensureActive()
+                            val detected=result.getOrNull(0).orEmpty()
+                            val tag=Languages.all.firstOrNull{it.engineTag==detected}?.tag
+                            val text=result.getOrNull(1).orEmpty().trim().take(4000)
+                            if(text.isNotBlank()){
+                                val turn=LiveTurn(++turnId,text,if(tag==null)"Idioma no disponible para traducción." else null,tag)
+                                LiveStore.update(id){it.copy(turns=(it.turns+turn).takeLast(12),dropped=dropped.get())}
+                                if(tag!=null)finals.trySend(turn)
+                            }
+                        }finally{chunk.fill(0f)}
+                    }
+                }
             }
-        }
+        }finally{chunks.cancel();finals.close()}
     }
     private fun stopSession(message:String) {
         val id=activeId
