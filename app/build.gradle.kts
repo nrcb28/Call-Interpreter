@@ -5,7 +5,19 @@ plugins {
 }
 // Experimental Nano SDK is isolated from the default build.
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
+val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 android {
+    sourceSets["main"].java.srcDir(if (enableWhisper) "src/whisper/kotlin" else "src/noWhisper/kotlin")
+    if (enableWhisper) {
+        ndkVersion = "27.2.12479018"
+        externalNativeBuild {
+            cmake { path = file("src/whisper/cpp/CMakeLists.txt"); version = "3.22.1" }
+        }
+        defaultConfig {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } }
+        }
+    }
     sourceSets["main"].java.srcDir(if (enableNano) "src/nano/kotlin" else "src/noNano/kotlin")
     namespace = "com.callinterpreter"
     compileSdk = 35
