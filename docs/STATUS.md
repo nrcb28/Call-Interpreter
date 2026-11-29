@@ -1,4 +1,4 @@
-# Estado de implementación — 0.4.0-alpha
+# Estado de implementación — 0.5.0-alpha
 
 Estados: «código» significa implementación publicada, no aceptación funcional. «Laboratorio» significa integración experimental separada. No se ha compilado el APK completo en el entorno de trabajo ni se dispone de pruebas físicas confirmadas.
 
@@ -77,3 +77,9 @@ Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada 
 - ASR con secuencias, reinicio al detectar discontinuidad, traducciones omitidas marcadas, dBFS de entrada. Las pérdidas son eventos y no necesariamente paquetes únicos.
 - Redacción manual, revisión y síntesis por proveedor; voz genérica en 9 candidatos (en/es/fr/de/it/pt/zh-Hans/ja/ko), OpenVoice privado en 6 (en/es/fr/zh-Hans/ja/ko), PocketTTS inglés. Disponibilidad de voces/modelos no comprobada físicamente.
 - Edición Lite sin Vosk/JNA, pantalla de compatibilidad, pruebas instrumentadas Android API 29 y 35 y control de alineación ELF/ZIP. La presencia de un motor no certifica que funcione. No se ha compilado Android aquí.
+
+## 0.5 — nuevas integraciones experimentales
+- Whisper presencial por fragmentos de hasta seis segundos, selección AUTO/Vosk/Whisper y detección acústica por fragmento; no ASR token-a-token ni diarización de identidad. Modelos y biblioteca nativa pendientes de validación física.
+- Preferencias locales explícitas sin datos de conversación; subtítulos grandes y PiP vinculados a una sesión, sin captura de otras apps.
+- SIP web: pistas propias local/remota, subtítulos autorizados con servidor privado ASR/MT. API de traducción textual, capacidades y sesiones acotadas con permisos, caducidad y revocación. CLI de administración y ejemplo de proxy privado. No despliegue real ni prueba PBX.
+- WebRTC nativo con medios interpretados, síntesis SIP, internacionalización total, perfiles múltiples y beta instalable siguen pendientes. No se ha verificado build Android.

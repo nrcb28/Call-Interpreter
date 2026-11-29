@@ -41,8 +41,8 @@ android {
         applicationId = "com.callinterpreter"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = if(enableVosk) "0.4.0-alpha" else "0.4.0-alpha-lite"
+        versionCode = 5
+        versionName = if(enableVosk) "0.5.0-alpha" else "0.5.0-alpha-lite"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

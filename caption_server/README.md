@@ -6,3 +6,5 @@ Each explicit caption session sends up to six seconds of mono PCM from its own c
 
 ## Scoped API v1
 The startup token is administrative only. Issue a short-lived session via POST /v1/sessions with Authorization Bearer ROOT and JSON {"scopes":["caption","translate"],"ttl":900}. Use the returned token in the client (not ROOT). Revoke via POST /v1/sessions/revoke with {"token":"SESSION"}; all sessions are also invalidated by restart. Tokens are hashed in memory, limited to 128, TTL 60–3600 seconds, burst 4 and refill one request per two seconds. GET /v1/capabilities and POST /v1/translate (text, source, target) are authenticated. Proxy administrative endpoints only on the private operator network, never public browser-facing access. Revocation prevents new requests, not inference already in progress. No permanent credentials in repo or APK.
+
+Operator convenience: run `python admin.py issue --scope caption --ttl 900` locally. The returned token may be pasted into the browser; `python admin.py revoke` invalidates it. See ../deploy/README.md for the proxy boundary.

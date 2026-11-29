@@ -42,3 +42,8 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - Simulate loss, duplicates, queue overflow and rapid turn changes. Check ASR resets and no perpetually pending translations. Measure end-to-end delay, memory and thermal behavior under load.
 - Validate manual drafts without ASR suggestions, stale session/turn rejection, provider/locale switching and review of translated text. Confirm disclosure, stop and no hidden fallback for each installed voice. Test Chinese locale matching and the six OpenVoice candidates separately.
 - Local results in 0.4: 18 assertions for StreamContinuity/AudioLevel compiled with Kotlin; 2 pytest cases for ELF parser, source blob hashes matched. No Android instrumentation/CI result claimed.
+
+## 0.5 gates
+- Whisper chunker: silencio, mínimo de voz, duración máxima, discontinuidad, cancelación, modelo ausente y presión de recursos. Comprobar latencia y calentamiento reales.
+- PiP: sesión incorrecta, bloqueo, salida, cierre de sesión y soporte OEM. Preferencias: restauración, ausencia de texto/secretos y reset.
+- Caption API: permiso incorrecto, TTL, revocación, root rechazado en inferencia, tamaño y formato PCM, rate-limit, ocupación del motor, no logs ni egress, administración no accesible desde proxy. Prueba con modelos reales y dos extensiones SIP; no declarar producción sin auditoría.

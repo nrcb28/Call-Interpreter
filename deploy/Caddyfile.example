@@ -1,0 +1,46 @@
+# Example only: replace ci.example.test with your private HTTPS hostname.
+# TLS trust, VPN/firewall and server binding must be configured by the operator.
+ci.example.test {
+    root * /srv/call-interpreter/web
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+        Strict-Transport-Security "max-age=31536000"
+    }
+    # Never proxy privileged session-management routes from the browser origin.
+    @admin path /v1/sessions /v1/sessions/*
+    handle @admin {
+        respond "Not found" 404
+    }
+    @caption path /v1/caption
+    handle @caption {
+        request_body {
+            max_size 192000
+        }
+        reverse_proxy 127.0.0.1:8766
+    }
+    @translate path /v1/translate
+    handle @translate {
+        request_body {
+            max_size 12000
+        }
+        reverse_proxy 127.0.0.1:8766
+    }
+    @capabilities path /v1/capabilities
+    handle @capabilities {
+        reverse_proxy 127.0.0.1:8766
+    }
+    @relay path /v1/rooms/* /v1/rtc/*
+    handle @relay {
+        reverse_proxy 127.0.0.1:8764
+    }
+    @unknown path /v1/*
+    handle @unknown {
+        respond "Not found" 404
+    }
+    handle {
+        file_server
+    }
+}

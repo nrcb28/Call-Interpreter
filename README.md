@@ -51,3 +51,9 @@ La variante opcional PocketTTS permite inscribir una referencia de voz propia ci
 - Audio cancelable, acciones de notificación vinculadas a sesión, reinicio ASR tras pérdidas y diagnóstico dBFS. Redacción manual de mensajes bilingües en VoIP.
 - Síntesis genérica: 9 idiomas candidatos con anuncio; OpenVoice privado: 6 candidatos, modelos y licencias sujetos a validación; PocketTTS local: inglés.
 - CI: comprobación base/Lite, inspección ELF y ZIP 16 KiB, smoke tests instrumentados API 29/35 bajo ejecución manual. No es una certificación de compatibilidad; consulta [estado](docs/STATUS.md).
+
+## 0.5.0-alpha
+- Resource-aware Vosk/Whisper selection for authorized face-to-face sessions; Whisper uses bounded utterance chunks and per-chunk acoustic language identification (optional native build).
+- Session-bound large and PiP subtitles; explicit local preferences without conversation or consent storage.
+- Private SIP track captions using AudioWorklet and self-hosted offline ASR/translation. Scoped session credentials, expiry, revocation, per-token rate and global inference limits. No public cloud fallback. See [API documentation](docs/API.md) and [deployment example](deploy/README.md).
+- Native WebRTC media interpretation and fully validated builds remain pending. No APK or infrastructure deployment is claimed.
