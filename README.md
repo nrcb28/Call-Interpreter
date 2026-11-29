@@ -41,3 +41,6 @@ Sin backend de contenido, historial RAM por defecto y copia cifrada opcional, si
 - Recursos de 44 controles principales en seis idiomas; mensajes avanzados pendientes de internacionalizar.
 - Core-Telecom y WebRTC nativo opcionales; laboratorio SIP web para centralita privada. Son experimentales e independientes: WebRTC/SIP todavía no interpretan audio.
 - Opciones Gradle independientes: `-PenableNano=true`, `-PenableWhisper=true`, `-PenableTelecom=true`, `-PenableWebRtc=true`. No se incluyen modelos ni SDK experimentales en la edición básica. Consulta docs/STATUS.md para límites reales y docs/QA.md para validación.
+
+### Voice Twin local experimental
+La variante opcional PocketTTS permite inscribir una referencia de voz propia cifrada, previsualizarla y seleccionarla al aprobar un mensaje inglés en una llamada propia. Consulta [requisitos del motor y modelos](docs/POCKET.md). No se incluye un modelo en el APK base; requiere validación Android y física.

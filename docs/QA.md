@@ -33,3 +33,5 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - ASR TX/RX simultáneo: recursos, eco, separaciones y discontinuidades. Whisper: hashes, modelos multilingües, UTF-8, falta de memoria, modo avión y límites de archivo; native call cancellation not immediate.
 - Core-Telecom: llamada interrumpida por SIM, mute, rutas Bluetooth, CallStyle y finalización sin retención. WebRTC: dos móviles, LAN/STUN, oferta/respuesta/ICE, permiso y salida. SIP: centralita aislada, extensiones internas, registro, rechazo, colgar y TLS; sin PSTN.
 - Probar etiquetas UI en seis locales, RTL, fuentes grandes y TalkBack. No declarar traducción completa hasta traducir estados y mensajes avanzados.
+
+- [ ] PocketTTS: instalación del AAR y modelo verificado, inscripción visible, credencial incorrecta/cancelada/caducada, eliminación de referencia, síntesis inglesa, privacidad sin red, cancelación nativa, envío TX con divulgación y retorno a voz humana. Ejecutar en dispositivos físicos con límites de memoria y térmicos.

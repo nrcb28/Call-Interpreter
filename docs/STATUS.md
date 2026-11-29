@@ -60,3 +60,6 @@ No introducir permisos privilegiados ni soluciones de accesibilidad para interce
 - Release 0.3.0-alpha: compilación básica y cuatro integraciones opcionales separadas; no se ha verificado el APK, Android SDK/NDK ni los modelos físicos.
 
 - Native own-voice enrollment and preview: optional PocketTTS English model via verified sherpa-onnx AAR; visible own-voice capture, encrypted PCM reference with device credential, bounded model ZIP, local synthesis. Experimental, no validated build/model/device.
+
+### PocketTTS (0.3.0-alpha)
+Adaptador opcional inglés, inscripción propia visible, referencia PCM cifrada con Keystore y desbloqueo por credencial, previsualización y selección explícita del proveedor local en el TX de llamadas propias. El código está integrado; no se ha compilado ni probado con el AAR/modelo en Android físico. Sin acceso a llamadas celulares ni respuesta autónoma.

@@ -371,18 +371,19 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
         }
     }
 
-    internal fun speakApproved(draft:SpokenDraft,provider:PrivateVoiceConfig?=null){
+    internal fun speakApproved(draft:SpokenDraft,provider:VoiceProvider?=null){
         val s=current?:return
         val st=state.value
         if(!st.connected||st.muted||s.telecomMute.get()||st.session!=draft.session||draft.language!=s.remoteLang||
             st.turns.lastOrNull()?.id!=draft.turn||st.voiceBusy||s.speech.active())return
+        if(provider==VoiceProvider.Pocket && (draft.language!="en" || !PocketVoiceEngine.included))return
         val disclosed=SpokenReply.disclosedText(draft)?:return
         val epoch=s.voiceEpoch.incrementAndGet()
-        update(s){it.copy(voiceBusy=true,voiceStatus=if(provider==null)"Preparando voz genérica local…" else "Solicitando síntesis al servidor privado autorizado…")}
+        update(s){it.copy(voiceBusy=true,voiceStatus=when(provider){null->"Preparando voz genérica local…";VoiceProvider.Pocket->"Preparando perfil vocal local…";is PrivateVoiceConfig->"Solicitando síntesis al servidor privado autorizado…"})}
         s.voiceJob=scope.launch{
             val engine=OfflineSpeech(context);s.synth=engine
             try{
-                val pcm=if(provider==null)engine.render(disclosed,draft.language) else PrivateVoiceClient().use{it.render(provider,disclosed,draft.language)}
+                val pcm=when(provider){null->engine.render(disclosed,draft.language);VoiceProvider.Pocket->PocketVoiceEngine.render(context,disclosed);is PrivateVoiceConfig->PrivateVoiceClient().use{it.render(provider,disclosed,draft.language)}}
                 try{
                     synchronized(s.voiceLock){
                         check(current===s && s.voiceEpoch.get()==epoch && !s.muted.get() && !s.telecomMute.get() &&
@@ -396,6 +397,7 @@ class VoipController(private val context:Context,private val onTelecomReady:()->
                 if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus=if(it.turns.lastOrNull()?.id==draft.turn)"Envío terminado." else "Envío interrumpido al cambiar el turno.")}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Síntesis no disponible o contexto cambiado. No se envió un nuevo borrador.")}}
+            catch(e:LinkageError){if(current===s&&s.voiceEpoch.get()==epoch)update(s){it.copy(voiceStatus="Motor vocal nativo no disponible. No se envió el borrador.")}}
             finally{
                 engine.close();if(s.synth===engine)s.synth=null
                 if(s.voiceEpoch.get()==epoch)update(s){it.copy(voiceBusy=false)}

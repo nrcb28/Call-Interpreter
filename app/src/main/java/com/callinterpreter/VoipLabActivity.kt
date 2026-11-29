@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
 import android.app.NotificationManager
+import android.app.Activity
+import android.app.KeyguardManager
+import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import android.os.PersistableBundle
 import android.view.WindowManager
@@ -27,6 +30,18 @@ import com.callinterpreter.core.SpokenReply
 
 class VoipLabActivity:ComponentActivity() {
     private var notice by mutableStateOf("")
+    private var pocketAuthAt by mutableLongStateOf(-1L)
+    private val pocketAuth=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){ result->
+        pocketAuthAt=if(result.resultCode==Activity.RESULT_OK)SystemClock.elapsedRealtime() else -1L
+        notice=if(pocketAuthAt>=0) "Perfil desbloqueado. Revisa y confirma el mensaje." else "Autenticación cancelada."
+    }
+    @Suppress("DEPRECATION")
+    private fun unlockPocket(){
+        pocketAuthAt=-1L
+        val guard=getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        val request=guard.createConfirmDeviceCredentialIntent("Perfil vocal local","Autoriza el uso de tu propia voz")
+        if(request!=null)pocketAuth.launch(request) else notice="Configura primero una credencial segura del dispositivo."
+    }
     private val micPermission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
         notice="Revisa permisos; autoriza y pulsa conectar de nuevo."
     }
@@ -68,6 +83,7 @@ class VoipLabActivity:ComponentActivity() {
             var spokenText by remember{mutableStateOf("")}
             var disclosed by remember{mutableStateOf(false)}
             var privateVoice by remember{mutableStateOf(false)}
+            var localPocket by remember{mutableStateOf(false)}
             var voiceEndpoint by remember{mutableStateOf("")}
             var voiceToken by remember{mutableStateOf("")}
             val active=s.session!=null
@@ -115,7 +131,7 @@ class VoipLabActivity:ComponentActivity() {
                     s.replies.forEach{reply->Card{Column(Modifier.padding(12.dp)){
                         Text(reply.foreign);Text(reply.native);OutlinedButton(onClick={copy(reply.foreign)}){Text(stringResource(R.string.ui_copy_reply))}
                         if(s.connected&&!s.muted&&!s.voiceBusy&&s.remoteLang in setOf("en","es"))OutlinedButton(onClick={
-                            spokenText=reply.foreign.take(220);disclosed=false;privateVoice=false;voiceEndpoint="";voiceToken="";draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
+                            spokenText=reply.foreign.take(220);disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken="";draft=SpokenDraft(s.session!!,s.turns.lastOrNull()?.id,s.remoteLang,spokenText)
                         }){Text(stringResource(R.string.ui_preview_reply))}
                     }}}
                 }
@@ -125,27 +141,31 @@ class VoipLabActivity:ComponentActivity() {
                 OutlinedButton(onClick={finish()}){Text(stringResource(R.string.ui_back))}
             }
             LaunchedEffect(s.session){if(s.session!=null || s.status!="Sin llamada")code=""}
-            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false;privateVoice=false;voiceEndpoint="";voiceToken=""}
+            LaunchedEffect(s.session,s.turns.lastOrNull()?.id,s.muted){draft=null;spokenText="";disclosed=false;privateVoice=false;localPocket=false;pocketAuthAt=-1L;voiceEndpoint="";voiceToken=""}
             draft?.let{pending->
                 AlertDialog(onDismissRequest={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""},
                     title={Text("Autorizar mensaje sintetizado")},
                     text={Column(Modifier.verticalScroll(rememberScrollState())){
                         Text("La síntesis se anunciará al interlocutor y sustituirá temporalmente el envío humano.")
-                        Row{Checkbox(privateVoice,{privateVoice=it;disclosed=false});Text("Usar mi perfil vocal en servidor privado")}
+                        Row{Checkbox(privateVoice,{privateVoice=it;localPocket=false;disclosed=false});Text("Usar mi perfil vocal en servidor privado")}
+                        if(PocketVoiceEngine.included && pending.language=="en"){
+                            Row{Checkbox(localPocket,{localPocket=it;privateVoice=false;disclosed=false;pocketAuthAt=-1L});Text("Usar mi perfil vocal local PocketTTS")}
+                            if(localPocket){Text("Requiere modelo instalado, referencia propia cifrada y credencial del dispositivo.");OutlinedButton(onClick={disclosed=false;unlockPocket()}){Text("Desbloquear perfil local")}}
+                        }
                         if(privateVoice){
                             Text("Solo si controlas el servidor y has registrado tu propia voz. Se enviará el texto exacto y el idioma por HTTPS; no se envía la conversación completa ni muestras de voz. No hay fallback silencioso.")
-                            OutlinedTextField(voiceEndpoint,{voiceEndpoint=it},label={Text("https://servidor-privado")},singleLine=true)
-                            OutlinedTextField(voiceToken,{voiceToken=it.take(43)},label={Text("Token privado")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
-                        }else Text("Voz genérica instalada, sin servidor de síntesis.")
-                        OutlinedTextField(spokenText,{spokenText=it.take(220)},label={Text("Texto exacto a transmitir")})
+                            OutlinedTextField(voiceEndpoint,{voiceEndpoint=it;disclosed=false},label={Text("https://servidor-privado")},singleLine=true)
+                            OutlinedTextField(voiceToken,{voiceToken=it.take(43);disclosed=false},label={Text("Token privado")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
+                        }else if(!localPocket)Text("Voz genérica instalada, sin servidor de síntesis.")
+                        OutlinedTextField(spokenText,{spokenText=it.take(220);disclosed=false},label={Text("Texto exacto a transmitir")})
                         Text(SpokenReply.disclosedText(pending.copy(text=spokenText))?:"Texto no válido.")
                         Row{Checkbox(disclosed,{disclosed=it});Text("He informado al interlocutor y apruebo este texto.")}
                     }},
-                    confirmButton={TextButton(enabled=disclosed&&SpokenReply.disclosedText(pending.copy(text=spokenText))!=null&&(!privateVoice||(voiceEndpoint.startsWith("https://")&&voiceToken.length==43)),
-                        onClick={if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))VoipServiceStore.speak(pending.copy(text=spokenText),if(privateVoice)PrivateVoiceConfig(voiceEndpoint,voiceToken)else null);draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""}){Text(stringResource(R.string.ui_transmit))}},
+                    confirmButton={TextButton(enabled=disclosed&&SpokenReply.disclosedText(pending.copy(text=spokenText))!=null&&(!privateVoice||(voiceEndpoint.startsWith("https://")&&voiceToken.length==43))&&(!localPocket||pocketAuthAt>=0),
+                        onClick={if(localPocket&&(pocketAuthAt<0||SystemClock.elapsedRealtime()-pocketAuthAt>=25000)){pocketAuthAt=-1L;disclosed=false;notice="Vuelve a desbloquear el perfil local."}else if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){VoipServiceStore.speak(pending.copy(text=spokenText),when{localPocket->VoiceProvider.Pocket;privateVoice->PrivateVoiceConfig(voiceEndpoint,voiceToken);else->null});draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint="";pocketAuthAt=-1L}}){Text(stringResource(R.string.ui_transmit))}},
                     dismissButton={TextButton(onClick={draft=null;spokenText="";disclosed=false;voiceToken="";voiceEndpoint=""}){Text(stringResource(R.string.ui_cancel))}})
             }
         }}
     }
-    override fun onStop(){VoipServiceStore.stopSpeech();super.onStop()}
+    override fun onStop(){pocketAuthAt=-1L;VoipServiceStore.stopSpeech();super.onStop()}
 }

@@ -36,7 +36,7 @@ class PocketVoiceActivity:ComponentActivity(){
     private var busy by mutableStateOf(false)
     private var ready by mutableStateOf(false)
     private var profile by mutableStateOf(false)
-    private var pending:ByteArray?=null
+    private var pending by mutableStateOf<ByteArray?>(null)
     private var action:String?=null
     private var worker:Job?=null
     private val recorder=AtomicReference<AudioRecord?>()

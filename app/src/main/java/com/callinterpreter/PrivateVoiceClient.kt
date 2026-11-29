@@ -12,7 +12,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Separately opted-in private server. No profile/audio upload, no redirect, no implicit fallback. */
-internal class PrivateVoiceConfig(val endpoint:String,val token:String) {
+internal sealed interface VoiceProvider { data object Pocket:VoiceProvider }
+internal class PrivateVoiceConfig(val endpoint:String,val token:String):VoiceProvider {
     override fun toString()="PrivateVoiceConfig(redacted)"
 }
 internal class PrivateVoiceClient:AutoCloseable {
