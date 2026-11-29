@@ -59,7 +59,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         put("schema",1);put("samples",state.latencies.size)
         put("p50_ms",Latencies.percentile(state.latencies,.5)?:org.json.JSONObject.NULL)
         put("p95_ms",Latencies.percentile(state.latencies,.95)?:org.json.JSONObject.NULL)
-        put("tier",currentTier().name);put("engine","MLKit")
+        put("tier",currentTier().name);put("engine",if(BuildConfig.MLKIT_INCLUDED)"MLKit" else "phrasebook")
         put("android_api",android.os.Build.VERSION.SDK_INT)
     }.toString(2)
 
@@ -105,6 +105,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         state=state.copy(models=result,message="Estado de los modelos actualizado.")
     }
     fun prepare(tags:List<String>,wifi:Boolean) {
+        if(!BuildConfig.MLKIT_INCLUDED){state=state.copy(message="Edición de recuperación: sin descarga de modelos ML Kit.");return}
         if(BuildConfig.STRICT_OFFLINE){state=state.copy(message="Edición estricta: no descarga modelos. Usa paquetes locales ya preparados o el modo frases.");return}
         if(state.active || LiveStore.state.value.session!=null || LiveStore.state.value.importing || VoipServiceStore.isActive()) {
             state=state.copy(message="Finaliza la sesión de audio antes de modificar modelos.");return
@@ -121,6 +122,7 @@ class InterpreterViewModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun delete(tag:String) {
+        if(!BuildConfig.MLKIT_INCLUDED)return
         if(state.active || LiveStore.state.value.session!=null || LiveStore.state.value.importing || VoipServiceStore.isActive()) {
             state=state.copy(message="Finaliza la sesión de audio antes de eliminar modelos.");return
         }

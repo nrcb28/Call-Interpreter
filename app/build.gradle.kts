@@ -7,12 +7,14 @@ plugins {
 }
 // Experimental Nano SDK is isolated from the default build.
 val strictOffline = providers.gradleProperty("strictOffline").map { it == "true" }.orElse(false).get()
+val enableMlKit = providers.gradleProperty("enableMlKit").map { it != "false" }.orElse(true).get()
 val enableVosk = providers.gradleProperty("enableVosk").map { it != "false" }.orElse(true).get()
 val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
 val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
 val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
 val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(false).get()
 val enablePocket = providers.gradleProperty("enablePocket").map { it == "true" }.orElse(false).get()
+require(enableMlKit || !enableNano) { "Nano requires the ML Kit profile" }
 require(!strictOffline || (!enableNano && !enableTelecom && !enableWebRtc)) { "Strict offline excludes Nano preparation and network call adapters" }
 val sherpaAar = file("libs/sherpa-onnx-2.0.3.aar")
 if (enablePocket) {
@@ -25,6 +27,7 @@ android {
         sourceSets["debug"].manifest.srcFile("src/offline/AndroidManifest.xml")
         sourceSets["release"].manifest.srcFile("src/offline/AndroidManifest.xml")
     }
+    sourceSets["main"].java.srcDir(if (enableMlKit) "src/mlkit/kotlin" else "src/noMlkit/kotlin")
     sourceSets["main"].java.srcDir(if (enableVosk) "src/vosk/kotlin" else "src/noVosk/kotlin")
     sourceSets["main"].java.srcDir(if (enablePocket) "src/pocket/kotlin" else "src/noPocket/kotlin")
     sourceSets["main"].java.srcDir(if (enableWebRtc) "src/webrtc/kotlin" else "src/noWebrtc/kotlin")
@@ -47,9 +50,10 @@ android {
         applicationId = "com.callinterpreter"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = if(strictOffline) "0.6.1-alpha-offline" else if(enableVosk) "0.6.1-alpha" else "0.6.1-alpha-lite"
+        versionCode = 8
+        versionName = if(!enableMlKit) "0.6.2-alpha-recovery" else if(strictOffline) "0.6.2-alpha-offline" else if(enableVosk) "0.6.2-alpha" else "0.6.2-alpha-lite"
         buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
+        buildConfigField("boolean","MLKIT_INCLUDED",enableMlKit.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -82,7 +86,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-    implementation("com.google.mlkit:translate:17.0.3")
-    implementation("com.google.mlkit:language-id:17.0.6")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    if(enableMlKit){
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+        implementation("com.google.mlkit:translate:17.0.3")
+        implementation("com.google.mlkit:language-id:17.0.6")
+    }
 }

@@ -19,6 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - profile: recovery
+            options: "-PenableMlKit=false -PenableVosk=false"
           - profile: lite
             options: "-PenableVosk=false"
           - profile: standard
@@ -51,14 +53,15 @@ jobs:
         env:
           OPTIONS: ${{ matrix.options }}
         run: |
+          set -o pipefail
           mkdir -p reports
           gradle --no-daemon $OPTIONS :app:dependencies --configuration debugRuntimeClasspath | tee reports/dependencies.txt
-      - name: Compile and test
+      - name: Assemble APK first
         env:
           OPTIONS: ${{ matrix.options }}
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace $OPTIONS :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee reports/build.txt
+          gradle --no-daemon --stacktrace $OPTIONS :app:assembleDebug 2>&1 | tee reports/build.txt
       - name: Validate signature and native compatibility
         env:
           PROFILE: ${{ matrix.profile }}
@@ -72,12 +75,26 @@ jobs:
           python tools/check_apk_native.py "$apk" --strict > reports/native-compatibility.json
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > reports/zipalign.txt
           mkdir -p dist
-          cp "$apk" "dist/Call-Interpreter-0.6.1-$PROFILE-alpha.apk"
+          cp "$apk" "dist/Call-Interpreter-0.6.2-$PROFILE-alpha.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - name: Upload signed install-test candidate
+        uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Call-Interpreter-0.6.1-${{ matrix.profile }}-alpha
+          name: Call-Interpreter-0.6.2-${{ matrix.profile }}-candidate
+          path: dist/
+          if-no-files-found: error
+      - name: Run unit tests and Lint
+        env:
+          OPTIONS: ${{ matrix.options }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace $OPTIONS :core:test :app:testDebugUnitTest :app:lintDebug 2>&1 | tee reports/tests-lint.txt
+      - name: Upload checked alpha
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Call-Interpreter-0.6.2-${{ matrix.profile }}-alpha
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

@@ -75,7 +75,7 @@ class LiveInterpreterService:Service() {
                 .setVisibility(Notification.VISIBILITY_SECRET).setOngoing(true)
                 .setContentIntent(open).addAction(Notification.Action.Builder(null,"Detener",stop).build()).build()
             if(Build.VERSION.SDK_INT>=30)startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(ID,notification)
+            else startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE)
         } catch(e:RuntimeException){
             stopSession("No se pudo iniciar el servicio visible.");return START_NOT_STICKY
         }

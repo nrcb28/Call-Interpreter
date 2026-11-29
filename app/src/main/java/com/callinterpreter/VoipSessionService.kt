@@ -101,6 +101,8 @@ class VoipSessionService:Service() {
                     VoipServiceStore.publish(request.owner,state)
                     if(lastConnected!=state.connected || lastMuted!=state.muted){
                         lastConnected=state.connected;lastMuted=state.muted
+                        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){finish("Permiso de notificación retirado; llamada detenida.");return@collect}
+                        if(!manager.areNotificationsEnabled()){finish("Notificaciones desactivadas; llamada detenida.");return@collect}
                         manager.notify(NOTIFICATION_ID,notification(request.owner,state.connected,state.muted))
                     }
                 }

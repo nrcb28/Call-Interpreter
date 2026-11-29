@@ -67,3 +67,5 @@ Strict build `gradle -PstrictOffline=true :app:assembleDebug` removes Internet p
 
 ## 0.6.1 — build recovery
 APK profiles compile independently in `.github/workflows/full-apk.yml`; experimental runtime failure cannot cancel Lite/Standard. Each downloadable artifact requires tests, lint, signature verification, permission audit, native ELF and ZIP 16 KiB validation. Diagnostic reports are uploaded even on failure. Whisper uses NDK r28 with static C++ runtime. Full remains experimental and no build success is asserted until CI completes. See docs/BUILD_RECOVERY.md.
+
+0.6.2 APK recovery: the Android APK profiles workflow builds Standard, Lite, Whisper, Full and a model-free recovery variant independently. Signed and structurally checked candidates are available separately from test/lint-passed alphas when CI succeeds. Recovery has only exact phrases, not full translation. See docs/BUILD_RECOVERY.md.

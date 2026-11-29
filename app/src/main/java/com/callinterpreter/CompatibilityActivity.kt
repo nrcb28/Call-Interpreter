@@ -92,6 +92,7 @@ class CompatibilityActivity:ComponentActivity(){
                     }}
                     Text("Permiso INTERNET concedido: "+(checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED))
                     Text("Modo estricto: "+BuildConfig.STRICT_OFFLINE)
+                    Text("Traducción neuronal ML Kit incluida: "+BuildConfig.MLKIT_INCLUDED)
                     Text("Motores incluidos en este APK",style=MaterialTheme.typography.titleMedium)
                     Text("Vosk: "+VoskRuntime.included+" · Whisper: "+WhisperEngine.included)
                     Text("Gemini Nano: "+NanoEngine.included+" · PocketTTS: "+PocketVoiceEngine.included)

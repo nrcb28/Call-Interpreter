@@ -131,6 +131,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Call Interpreter",style=MaterialTheme.typography.headlineMedium)
         Text(if(VoskRuntime.included)"ALPHA · Procesamiento local · Historial opcional cifrado" else "ALPHA LITE · Sin Vosk/JNA · Historial opcional cifrado",style=MaterialTheme.typography.labelMedium)
+        if(!BuildConfig.MLKIT_INCLUDED)Text("Edición de recuperación: solo frases pretraducidas y funciones sin ML Kit. No incluye traducción neuronal ni detección textual de idioma.",color=MaterialTheme.colorScheme.error)
         if(BuildConfig.STRICT_OFFLINE)Text("Edición estricta: APK sin permiso INTERNET. Importa modelos desde archivos locales. El dictado y TTS de proveedores externos están desactivados.",style=MaterialTheme.typography.bodyMedium)
         Text("Controles principales localizados ES/EN/FR/DE/IT/PT según idioma del sistema; mensajes avanzados todavía en español.",style=MaterialTheme.typography.labelSmall)
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -162,7 +163,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         } }
         LanguagePicker("Idioma del interlocutor",s.source,{stopDictation();vm.setSource(it)})
         LanguagePicker("Mi idioma",s.native,{stopDictation();vm.setNative(it)})
-        Row{Checkbox(s.autoLanguage,{stopDictation();vm.toggleAutoLanguage(it)});Text("Estabilizar idioma del texto remoto (no ASR acústico)",modifier=Modifier.padding(top=10.dp))}
+        Row{Checkbox(s.autoLanguage,{stopDictation();vm.toggleAutoLanguage(it)},enabled=BuildConfig.MLKIT_INCLUDED);Text("Estabilizar idioma del texto remoto (no ASR acústico)",modifier=Modifier.padding(top=10.dp))}
         if(s.languageHint.isNotBlank())Text(s.languageHint)
         LanguagePicker("Destino adicional (máximo dos)",secondary,{secondary=it})
         OutlinedButton(onClick={ vm.toggleExtra(secondary) }) { Text(if(secondary in s.extra) "Quitar destino" else "Añadir destino") }
@@ -177,12 +178,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Text(stringResource(R.string.ui_translation_packs),style=MaterialTheme.typography.titleMedium)
                 Text("El soporte de voz y ASR es independiente. Las descargas usan Internet; traducción sin backend de contenido.")
                 Row { Checkbox(wifiOnly,{wifiOnly=it}); Text("Descargar solo por Wi-Fi",modifier=Modifier.padding(top=12.dp)) }
-                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_prepare_models))}
+                Button(onClick={vm.prepare(listOf(s.source,s.native)+s.extra,wifiOnly)},enabled=BuildConfig.MLKIT_INCLUDED&&!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_prepare_models))}
                 LanguagePicker("Paquete individual",packageTag,{packageTag=it})
                 Text(if(packageTag=="en") "Inglés: base del motor" else when(s.models[packageTag]){true->"Instalado";false->"No instalado";null->"Estado sin comprobar"})
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
-                    OutlinedButton(onClick={vm.delete(packageTag)},enabled=!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
+                    OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=BuildConfig.MLKIT_INCLUDED&&!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
+                    OutlinedButton(onClick={vm.delete(packageTag)},enabled=BuildConfig.MLKIT_INCLUDED&&!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
                 }
                 OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
             } }
@@ -206,7 +207,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             if(dictationStatus.isNotBlank()) Text(dictationStatus)
         }
         OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text(stringResource(R.string.ui_source_text))},modifier=Modifier.fillMaxWidth(),minLines=3)
-        OutlinedButton(onClick=vm::detect,enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text(stringResource(R.string.ui_identify))}
+        OutlinedButton(onClick=vm::detect,enabled=BuildConfig.MLKIT_INCLUDED&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text(stringResource(R.string.ui_identify))}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
             Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
@@ -311,7 +312,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
             OutlinedButton(enabled=!s.active,onClick={vm.resetPreferences();preferredAsr=AsrChoice.AUTO;largeCaptions=true}){Text("Restablecer preferencias")}
         }}
         Text(stringResource(R.string.ui_diagnostics),style=MaterialTheme.typography.titleLarge)
-        Text("Motor: ML Kit · ASR: no conectado · Voice Twin: no conectado")
+        Text("Motor: "+(if(BuildConfig.MLKIT_INCLUDED)"ML Kit" else "frases exactas")+" · ASR: no conectado · Voice Twin: no conectado")
         Text("Último tiempo de traducción: "+(s.latencyMs?.let{it.toString()+" ms"}?:"sin medición"))
         Text("P50/P95 (ms): "+(Latencies.percentile(s.latencies,.5)?.toString()?:"—")+" / "+(Latencies.percentile(s.latencies,.95)?.toString()?:"—"))
         OutlinedButton(onClick={copy(vm.diagnostics())}){Text("Copiar diagnóstico sin contenido")}
