@@ -4,10 +4,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      recent_only:
+        description: Retry Android 16.1 and 17 emulator coverage
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   offline-strict:
+    if: inputs.recent_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -34,6 +40,7 @@ jobs:
           name: strict-offline-check
           path: app/build/reports/
   backend-tests:
+    if: inputs.recent_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -48,6 +55,7 @@ jobs:
       - run: cd tools && python -m pytest -q test_check_apk_native.py
       - run: cd caption_server && python -m pytest -q test_server.py test_security.py
   sip-lab:
+    if: inputs.recent_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -64,9 +72,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 30, 31, 32, 33, 34, 35, 36, '36.1', '37.0']
+        api: ${{ fromJSON(inputs.recent_only && '["36.1","37.0"]' || '[29,30,31,32,33,34,35,36,"36.1","37.0"]') }}
         arch: [x86_64]
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"api":30,"arch":"x86"}]' || '[]') }}
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && !inputs.recent_only && '[{"api":30,"arch":"x86"}]' || '[]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,11 +87,16 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Start ADB before launching the emulator
+        run: adb start-server
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: ${{ matrix.arch }}
           target: google_apis
+          ram-size: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '4096M' || '' }}
+          heap-size: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '512M' || '' }}
+          emulator-options: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '-no-window -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -show-kernel' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Upload instrumentation reports
