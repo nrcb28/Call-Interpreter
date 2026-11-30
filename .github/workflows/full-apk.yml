@@ -1,4 +1,4 @@
-name: Android APK profiles
+name: Android Full APK
 on:
   workflow_dispatch:
   pull_request:
@@ -11,6 +11,7 @@ on:
       - 'tools/check_apk_native.py'
       - 'tools/prepare_android_sdk.sh'
       - '**.gradle.kts'
+      - '.github/actions/setup-android/**'
       - '.github/workflows/full-apk.yml'
 permissions:
   contents: read
@@ -18,58 +19,25 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - profile: recovery
-            options: "-PenableMlKit=false -PenableVosk=false"
-          - profile: lite
-            options: "-PenableVosk=false"
-          - profile: standard
-            options: "-PenableVosk=true"
-          - profile: whisper
-            options: "-PenableVosk=true -PenableWhisper=true"
-          - profile: full-experimental
-            options: "-PenableVosk=true -PenableWhisper=true -PenablePocket=true -PenableNano=true -PenableTelecom=true -PenableWebRtc=true"
+    env:
+      APK_NAME: Call-Interpreter-0.6.13-full-alpha
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: ./.github/actions/setup-android
         with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Prepare Android SDK (reuse preinstalled packages)
-        run: bash tools/prepare_android_sdk.sh
-      - name: Prepare native SDK tools
-        if: matrix.profile == 'whisper' || matrix.profile == 'full-experimental'
-        run: bash tools/prepare_android_sdk.sh --native
-      - name: Fetch and verify optional Pocket runtime
-        if: matrix.profile == 'full-experimental'
-        run: |
-          mkdir -p app/libs
-          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o app/libs/sherpa-onnx-2.0.3.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
-          echo "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50  app/libs/sherpa-onnx-2.0.3.aar" | sha256sum -c -
-      - name: Resolve and record runtime dependencies
-        env:
-          OPTIONS: ${{ matrix.options }}
+          full: 'true'
+      - name: Record runtime dependencies
         run: |
           set -o pipefail
           mkdir -p reports
-          gradle --no-daemon $OPTIONS :app:dependencies --configuration debugRuntimeClasspath | tee reports/dependencies.txt
-      - name: Assemble APK first
-        env:
-          OPTIONS: ${{ matrix.options }}
+          gradle --no-daemon :app:dependencies --configuration debugRuntimeClasspath | tee reports/dependencies.txt
+      - name: Build Full and run unit tests and lint
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace $OPTIONS :app:assembleDebug 2>&1 | tee reports/build.txt
-      - name: Validate signature and native compatibility
-        env:
-          PROFILE: ${{ matrix.profile }}
+          gradle --no-daemon --stacktrace :app:assembleDebug :core:test :app:testDebugUnitTest :app:lintDebug 2>&1 | tee reports/build-tests-lint.txt
+      - name: Validate signature, permissions and native libraries
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
@@ -77,35 +45,24 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > reports/apk-info.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > reports/permissions.txt
           if grep -E 'android.permission.(CAPTURE_AUDIO_OUTPUT|READ_CALL_LOG|CALL_PHONE|READ_PHONE_STATE)' reports/permissions.txt; then exit 1; fi
-          python tools/check_apk_native.py "$apk" --strict > reports/native-compatibility.json
+          python tools/check_apk_native.py "$apk" --strict --require-abis armeabi-v7a arm64-v8a x86 x86_64 > reports/native-compatibility.json
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > reports/zipalign.txt
           mkdir -p dist
-          cp "$apk" "dist/Call-Interpreter-0.6.5-$PROFILE-alpha.apk"
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-      - name: Upload signed install-test candidate
+          cp "$apk" "dist/$APK_NAME.apk"
+          (cd dist && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
+      - name: Upload verified Full APK
         uses: actions/upload-artifact@v4
-        if: success()
         with:
-          name: Call-Interpreter-0.6.5-${{ matrix.profile }}-candidate
-          path: dist/
+          name: ${{ env.APK_NAME }}
+          path: |
+            dist/${{ env.APK_NAME }}.apk
+            dist/SHA256SUMS.txt
           if-no-files-found: error
-      - name: Run unit tests and Lint
-        env:
-          OPTIONS: ${{ matrix.options }}
-        run: |
-          set -o pipefail
-          gradle --no-daemon --stacktrace $OPTIONS :core:test :app:testDebugUnitTest :app:lintDebug 2>&1 | tee reports/tests-lint.txt
-      - name: Upload checked alpha
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: Call-Interpreter-0.6.5-${{ matrix.profile }}-alpha
-          path: dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - name: Upload verification reports
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: diagnostics-${{ matrix.profile }}
+          name: diagnostics-full
           path: |
             reports/
             core/build/reports/

@@ -7,6 +7,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from anyio import CancelScope
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 MAX_ROOMS = 64
@@ -134,11 +135,13 @@ async def endpoint(ws):
                 except (RuntimeError,WebSocketDisconnect):pass
     finally:
         for task in tasks:task.cancel()
-        if tasks:await asyncio.gather(*tasks,return_exceptions=True)
-        async with lock:
-            if peer in room.peers:room.peers.remove(peer)
-            for other in room.peers:
-                while not other.queue.empty():other.queue.get_nowait()
-                other.queue.put_nowait('{"type":"peer_left"}')
-            if not room.peers and rooms.get(room_id) is room:
-                rooms.pop(room_id,None);retired[room_id]=time.monotonic()+86400
+        with CancelScope(shield=True):
+            async with lock:
+                if peer in room.peers:room.peers.remove(peer)
+                for other in room.peers:
+                    while not other.queue.empty():other.queue.get_nowait()
+                    other.queue.put_nowait('{"type":"peer_left"}')
+                if not room.peers and rooms.get(room_id) is room:
+                    rooms.pop(room_id,None);retired[room_id]=time.monotonic()+86400
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)

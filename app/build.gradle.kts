@@ -5,15 +5,15 @@ plugins {
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-// Experimental Nano SDK is isolated from the default build.
+// The public build includes every runtime. Feature switches are for internal CI checks.
 val strictOffline = providers.gradleProperty("strictOffline").map { it == "true" }.orElse(false).get()
 val enableMlKit = providers.gradleProperty("enableMlKit").map { it != "false" }.orElse(true).get()
 val enableVosk = providers.gradleProperty("enableVosk").map { it != "false" }.orElse(true).get()
-val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(false).get()
-val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(false).get()
-val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(false).get()
-val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(false).get()
-val enablePocket = providers.gradleProperty("enablePocket").map { it == "true" }.orElse(false).get()
+val enableNano = providers.gradleProperty("enableNano").map { it == "true" }.orElse(!strictOffline && enableMlKit).get()
+val enableWhisper = providers.gradleProperty("enableWhisper").map { it == "true" }.orElse(!strictOffline).get()
+val enableTelecom = providers.gradleProperty("enableTelecom").map { it == "true" }.orElse(!strictOffline).get()
+val enableWebRtc = providers.gradleProperty("enableWebRtc").map { it == "true" }.orElse(!strictOffline).get()
+val enablePocket = providers.gradleProperty("enablePocket").map { it == "true" }.orElse(!strictOffline).get()
 require(enableMlKit || !enableNano) { "Nano requires the ML Kit profile" }
 require(!strictOffline || (!enableNano && !enableTelecom && !enableWebRtc)) { "Strict offline excludes Nano preparation and network call adapters" }
 val sherpaAar = file("libs/sherpa-onnx-2.0.3.aar")
@@ -49,11 +49,11 @@ android {
     defaultConfig {
         applicationId = "com.callinterpreter"
         minSdk = 29
-        // The verified native runtimes support 16 KiB on these 64-bit ABIs.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // One APK for both 32-bit and 64-bit Android userspace.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") }
         targetSdk = 35
-        versionCode = 11
-        versionName = if(!enableMlKit) "0.6.5-alpha-recovery" else if(strictOffline) "0.6.5-alpha-offline" else if(enableVosk) "0.6.5-alpha" else "0.6.5-alpha-lite"
+        versionCode = 19
+        versionName = "0.6.13-alpha"
         buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
         buildConfigField("boolean","MLKIT_INCLUDED",enableMlKit.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -70,6 +70,11 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     implementation(project(":core"))
+    constraints {
+        implementation("com.google.guava:guava:33.8.0-android") {
+            because("Resolve transitive Guava advisories GHSA-5mg8-w23w-74h3, GHSA-7g45-4rm6-3mm3 and GHSA-xxph-c9ww-hj94")
+        }
+    }
     if (enablePocket) implementation(files(sherpaAar))
     if (enableWebRtc) implementation("io.github.webrtc-sdk:android:150.7871.01")
     implementation("androidx.core:core-ktx:1.15.0")

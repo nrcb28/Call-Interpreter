@@ -5,20 +5,35 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import com.callinterpreter.core.*
 import kotlinx.coroutines.*
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
+internal class DocumentExportState : ViewModel() {
+    // Retain the confirmed export while the picker is open across configuration changes.
+    var pendingText: String? = null
+    override fun onCleared() {
+        pendingText = null
+    }
+}
+
 class LocalDocumentActivity:ComponentActivity(){
+    private companion object {
+        const val PENDING_IMPORT_KIND = "pendingImportKind"
+    }
+
     private var lines by mutableStateOf<List<DocumentLine>>(emptyList())
     private var result by mutableStateOf("")
     private var status by mutableStateOf("")
@@ -27,11 +42,13 @@ class LocalDocumentActivity:ComponentActivity(){
     private var work:Job?=null
     private var epoch=0L
     private var pendingKind:LocalDocumentKind?=null
-    private var pendingExport:String?=null
-    private var exportPickerOpen=false
+    private val exportState: DocumentExportState by viewModels()
     private val picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val kind=pendingKind;pendingKind=null
-        if(uri!=null&&kind!=null){
+        if (uri == null) return@registerForActivityResult
+        if (kind == null) {
+            status = "Se perdió la selección de formato. Vuelve a abrir el archivo."
+        } else {
             val id=++epoch;busy=true
             work=lifecycleScope.launch{
                 try{
@@ -54,8 +71,12 @@ class LocalDocumentActivity:ComponentActivity(){
         }
     }
     private val exporter=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
-        val output=pendingExport;pendingExport=null;exportPickerOpen=false
-        if(uri!=null&&output!=null){
+        val output = exportState.pendingText
+        exportState.pendingText = null
+        if (uri == null) return@registerForActivityResult
+        if (output == null) {
+            status = "La traducción ya no está disponible. El archivo seleccionado puede haber quedado vacío. Vuelve a traducir para exportarla."
+        } else {
             val id=++epoch;busy=true
             work=lifecycleScope.launch{
                 try{
@@ -69,7 +90,11 @@ class LocalDocumentActivity:ComponentActivity(){
     }
     private fun clear(){epoch++;work?.cancel();work=null;lines=emptyList();result="";status="";busy=false;documentProgress=0}
     private fun translate(from:String,to:String){
-        if(busy||lines.isEmpty()||!LiveStore.beginImport())return
+        if(busy||lines.isEmpty()||from==to)return
+        if (!LiveStore.beginImport()) {
+            status = "Espera a que termine la sesión de audio o la preparación de modelos antes de traducir."
+            return
+        }
         val id=++epoch;val snapshot=lines
         busy=true;result="";documentProgress=0;status="Traduciendo localmente…"
         work=lifecycleScope.launch{
@@ -99,10 +124,13 @@ class LocalDocumentActivity:ComponentActivity(){
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        pendingKind = savedInstanceState?.getString(PENDING_IMPORT_KIND)?.let { saved ->
+            LocalDocumentKind.entries.firstOrNull { it.name == saved }
+        }
         setContent{InterpreterTheme {
-            var source by remember{mutableStateOf("en")}
-            var target by remember{mutableStateOf("es")}
-            var kind by remember{mutableStateOf(LocalDocumentKind.TXT)}
+            var source by rememberSaveable { mutableStateOf("en") }
+            var target by rememberSaveable { mutableStateOf("es") }
+            var kind by rememberSaveable { mutableStateOf(LocalDocumentKind.TXT) }
             var confirm by remember{mutableStateOf(false)}
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text("Traductor local de archivos",style=MaterialTheme.typography.headlineMedium)
@@ -113,7 +141,8 @@ class LocalDocumentActivity:ComponentActivity(){
                     LanguagePicker("Origen",source,{source=it;result="";confirm=false})
                     LanguagePicker("Destino",target,{target=it;result="";confirm=false})
                 }
-                if(lines.isNotEmpty())Button(onClick={translate(source,target)},enabled=!busy){Text("Traducir sin Internet")}
+                if (source == target) Text("Elige un idioma de destino distinto del original.")
+                if(lines.isNotEmpty())Button(onClick={confirm=false;translate(source,target)},enabled=!busy&&source!=target){Text("Traducir sin Internet")}
                 if(busy)LinearProgressIndicator(progress={documentProgress/100f},modifier=Modifier.fillMaxWidth())
                 Text(status)
                 if(result.isNotEmpty()){
@@ -121,13 +150,17 @@ class LocalDocumentActivity:ComponentActivity(){
                     if(result.length>6000)Text("Vista previa parcial; la exportación incluye todas las líneas.")
                     Text("La exportación es texto sin cifrar. Elige almacenamiento local solo si tienes autorización.")
                     Row{Checkbox(confirm,{confirm=it},enabled=!busy);Text("Autorizo guardar esta copia.",modifier=Modifier.padding(top=10.dp))}
-                    OutlinedButton(onClick={pendingExport=result;exportPickerOpen=true;confirm=false;exporter.launch(if(kind==LocalDocumentKind.SRT)"translated.srt" else "translated.txt")},enabled=confirm&&!busy){Text("Exportar copia")}
+                    OutlinedButton(onClick={exportState.pendingText=result;confirm=false;exporter.launch(if(kind==LocalDocumentKind.SRT)"translated.srt" else "translated.txt")},enabled=confirm&&!busy){Text("Exportar copia")}
                 }
-                OutlinedButton(onClick=::clear){Text("Cancelar y borrar")}
+                OutlinedButton(onClick={confirm=false;exportState.pendingText=null;clear()}){Text("Cancelar y borrar")}
                 OutlinedButton(onClick={finish()}){Text("Volver")}
             }
         }}
     }
-    override fun onStop(){clear();if(!exportPickerOpen)pendingExport=null;super.onStop()}
-    override fun onDestroy(){pendingExport=null;pendingKind=null;super.onDestroy()}
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PENDING_IMPORT_KIND, pendingKind?.name)
+    }
+
+    override fun onStop(){clear();super.onStop()}
 }

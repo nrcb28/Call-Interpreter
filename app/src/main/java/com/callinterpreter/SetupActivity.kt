@@ -32,6 +32,12 @@ internal class SetupStore(context:Context){
 }
 internal data class SetupPermissions(val mic:Boolean=false,val notifications:Boolean=false,val overlay:Boolean=false)
 class SetupActivity:ComponentActivity(){
+    companion object {
+        internal fun forCaptionLanguages(context: Context, source: String, target: String) =
+            Intent(context, SetupActivity::class.java)
+                .putExtra("captionSource", source)
+                .putExtra("captionTarget", target)
+    }
     private val vm:InterpreterViewModel by viewModels()
     private var permissions by mutableStateOf(SetupPermissions())
     private var notice by mutableStateOf("")
@@ -75,9 +81,16 @@ class SetupActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent{InterpreterTheme{
             val initial=remember{vm.preferences()}
-            var page by rememberSaveable{mutableIntStateOf(0)}
-            var source by rememberSaveable{mutableStateOf(initial.source)}
-            var native by rememberSaveable{mutableStateOf(initial.native)}
+            val captionSource = intent.getStringExtra("captionSource")?.takeIf { tag ->
+                Languages.all.any { it.tag == tag }
+            }
+            val captionTarget = intent.getStringExtra("captionTarget")?.takeIf { tag ->
+                Languages.all.any { it.tag == tag }
+            }
+            val fromCaptions = captionSource != null && captionTarget != null
+            var page by rememberSaveable{mutableIntStateOf(if (fromCaptions) 2 else 0)}
+            var source by rememberSaveable{mutableStateOf(captionSource ?: initial.source)}
+            var native by rememberSaveable{mutableStateOf(captionTarget ?: initial.native)}
             var tone by rememberSaveable{mutableStateOf(initial.tone)}
             var asr by rememberSaveable{mutableStateOf(initial.asr)}
             var large by rememberSaveable{mutableStateOf(initial.largeCaptions)}
@@ -96,6 +109,10 @@ class SetupActivity:ComponentActivity(){
                             TextButton(onClick={val old=source;source=native;native=old}){Text("Intercambiar idiomas")}
                             if(source==native)Text("Elige dos idiomas distintos para traducir.",color=MaterialTheme.colorScheme.error)
                             Text("Procesamiento local si los modelos están preparados. No se guarda conversación por defecto.")
+                            Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                Text("Importante: llamadas normales",style=MaterialTheme.typography.titleMedium)
+                                Text("Esta app no intercepta llamadas SIM de Google Teléfono. Consulta Llamadas > Ayuda para llamadas normales y las funciones nativas de tu móvil. Para subtítulos de una llamada normal, habilita primero la función en Ajustes del teléfono. La prueba local solo puede usar el texto que Android exponga. El traductor manual está disponible sin permisos adicionales.")
+                            }}
                         }
                         1->{
                             SectionHeading("Permisos opcionales","Solicita cada permiso pulsando su botón. No se inicia el micrófono ni una llamada en este asistente.")
@@ -106,12 +123,12 @@ class SetupActivity:ComponentActivity(){
                             }
                             PermissionCard("Ventana sobre otras apps","Panel manual opcional; no accede al audio de Google Teléfono.",permissions.overlay,"Abrir permiso de superposición"){openSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)}
                             if(!permissions.overlay){
-                                Text("Si el interruptor está en gris, Android puede haber restringido los APK externos. En Información de la aplicación, revisa el menú ⋮ y «Permitir ajustes restringidos», si está disponible y deseas autorizarlo. Puedes continuar sin este permiso.")
+                                Text("Si el interruptor está en gris, Android puede haber restringido los APK externos. Usa el traductor manual, PiP o pantalla dividida si están disponibles.")
                             }
                             OutlinedButton(onClick={openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
                             TextButton(onClick=::refresh){Text("Actualizar estado")}
                             if(notice.isNotBlank())Text(notice)
-                            Text("No se piden contactos, SMS, registro de llamadas, accesibilidad ni captura de pantalla. No desactives protecciones del sistema.",style=MaterialTheme.typography.bodySmall)
+                            Text("No se piden contactos, SMS, registro de llamadas ni captura de pantalla. El adaptador experimental de subtítulos solicita accesibilidad por separado, solo si decides probarlo. No desactives protecciones del sistema.",style=MaterialTheme.typography.bodySmall)
                         }
                         2->{
                             SectionHeading("Modelos y voz","Prepara solo los idiomas que necesitas. La descarga es opcional; no se envía conversación.")
@@ -120,7 +137,7 @@ class SetupActivity:ComponentActivity(){
                                 listOf(native,source).distinct().forEach{tag->
                                     Text(Languages.all.first{it.tag==tag}.name+" · "+when(s.models[tag]){true->"Preparado";false->"Sin modelo";null->"Sin comprobar"})
                                 }
-                                OutlinedButton(onClick={vm.refreshModels()},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Comprobar paquetes locales")}
+                                OutlinedButton(onClick={vm.refreshModels(listOf(native,source))},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Comprobar paquetes locales")}
                                 if(!BuildConfig.STRICT_OFFLINE){
                                     Row{Checkbox(wifi,{wifi=it},enabled=!s.busy);Text("Solo Wi-Fi",modifier=Modifier.padding(top=10.dp))}
                                     Button(onClick={vm.prepare(listOf(native,source),wifi)},enabled=!s.busy,modifier=Modifier.fillMaxWidth()){Text("Preparar traducción local")}
@@ -130,7 +147,7 @@ class SetupActivity:ComponentActivity(){
                             Text(s.message,style=MaterialTheme.typography.bodySmall)
                             Text("Motor de reconocimiento preferido",style=MaterialTheme.typography.titleMedium)
                             AsrChoice.entries.forEach{choice->Row{RadioButton(asr==choice,{asr=choice},enabled=!s.busy);Text(choice.name,modifier=Modifier.padding(top=10.dp))}}
-                            Text("Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
+                            Text("Para llamadas normales basta preparar los paquetes de texto. El diagnóstico indica si Gemini Nano o PocketTTS están disponibles. Vosk incluido: "+VoskRuntime.included+" · Whisper incluido: "+WhisperEngine.included+". Los modelos ASR y Voice Twin se importan en sus pantallas; no se descargan automáticamente.")
                         }
                         else->{
                             SectionHeading("Personalización","Tu experiencia y privacidad")
@@ -143,12 +160,17 @@ class SetupActivity:ComponentActivity(){
                                 Text("Micrófono: "+if(permissions.mic)"autorizado" else "no autorizado")
                                 Text("Notificaciones: "+if(permissions.notifications)"activadas" else "desactivadas")
                                 Text("Panel flotante: "+if(permissions.overlay)"autorizado" else "opcional, no autorizado")
-                                Text("No se guarda consentimiento de grabación o envío. Cada sesión requiere autorización propia. Sin permiso de superposición, usa Traducir o pantalla dividida.")
+                                Text("No se guarda consentimiento de grabación o envío. Cada sesión requiere autorización propia. Sin permiso de superposición, usa Traducir o PiP. Para una llamada SIM, consulta las opciones nativas del sistema.")
                             }}
                         }
                     }
                 }
-                if(s.busy)Text("Termina la operación de modelos antes de continuar. Una descarga solicitada puede finalizar aunque cierres la app.",style=MaterialTheme.typography.bodySmall)
+                if (s.busy) {
+                    Text("Una descarga gestionada por Android puede continuar después de cancelar la espera.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = vm::cancelWork, modifier = Modifier.fillMaxWidth()) {
+                        Text("Cancelar la espera")
+                    }
+                }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     if(page>0)OutlinedButton(onClick={page--},enabled=!s.busy,modifier=Modifier.weight(1f)){Text("Atrás")}
                     Button(onClick={if(page<3)page++ else complete(true,source,native,tone,asr,large)},enabled=!s.busy&&source!=native,modifier=Modifier.weight(1f)){Text(if(page<3)"Continuar" else "Finalizar")}

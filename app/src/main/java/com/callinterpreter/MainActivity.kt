@@ -28,7 +28,40 @@ import androidx.compose.ui.unit.dp
 import com.callinterpreter.core.*
 import java.util.Locale
 
+internal const val OPEN_MANUAL_TRANSLATOR = "com.callinterpreter.OPEN_MANUAL_TRANSLATOR"
+
 class MainActivity:ComponentActivity() {
+    private companion object {
+        const val HAD_PENDING_SHARED_TEXT = "hadPendingSharedText"
+    }
+
+    private fun reviewIntent(incoming: Intent) {
+        vm.pendingSharedText = null
+        if (incoming.action == OPEN_MANUAL_TRANSLATOR) {
+            manualFallback(ManualTranslatorHandoff.take(incoming))
+            return
+        }
+        if (incoming.type != "text/plain") return
+        val extra = when (incoming.action) {
+            Intent.ACTION_SEND -> Intent.EXTRA_TEXT
+            Intent.ACTION_PROCESS_TEXT -> Intent.EXTRA_PROCESS_TEXT
+            else -> return
+        }
+        vm.pendingSharedText = runCatching {
+            val text = incoming.getCharSequenceExtra(extra) ?: return@runCatching null
+            incoming.removeExtra(extra)
+            if (text.length !in 1..4000) return@runCatching null
+            text.toString().takeIf { value ->
+                value.isNotBlank() && value.none { it.isISOControl() && it !in "\n\r\t" }
+            }
+        }.getOrNull()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        reviewIntent(intent)
+    }
+
     private val vm:InterpreterViewModel by viewModels()
     private var tts:TextToSpeech?=null
     private var ttsReady=false
@@ -39,6 +72,8 @@ class MainActivity:ComponentActivity() {
     private var overlayNotice by mutableStateOf("")
     private var manualFallbackRequest by mutableIntStateOf(0)
     private var setupRevision by mutableIntStateOf(0)
+    private val guideLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->if(result.resultCode==RESULT_OK)manualFallback()}
+    private fun openGuide(){stopDictation();stopPreview();guideLauncher.launch(Intent(this,CallHelpActivity::class.java))}
     private val setupLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
         if(result.resultCode==RESULT_OK){vm.reloadPreferences();setupRevision++}
         overlayAllowed=Settings.canDrawOverlays(this)
@@ -79,14 +114,39 @@ class MainActivity:ComponentActivity() {
         if(!VoipServiceStore.isActive())cacheDir.listFiles()?.filter{it.name.startsWith("ci-tts-")&&it.name.endsWith(".wav")}?.forEach{it.delete()}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!BuildConfig.STRICT_OFFLINE)tts=TextToSpeech(this){ ttsReady=it==TextToSpeech.SUCCESS }
-        if(intent.action==Intent.ACTION_SEND && intent.type=="text/plain") vm.input(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption)
+        if (savedInstanceState == null) {
+            reviewIntent(intent)
+        } else if (savedInstanceState.getBoolean(HAD_PENDING_SHARED_TEXT) && vm.pendingSharedText == null) {
+            android.widget.Toast.makeText(this, "El texto compartido ya no está disponible. Vuelve a compartirlo.", android.widget.Toast.LENGTH_LONG).show()
+        }
+        setContent { InterpreterTheme { InterpreterScreen(vm,::overlay,::copy,::preview,::stopPreview,::startDictation,::stopDictation,dictationStatus,{stopDictation();stopPreview();startActivity(Intent(this,LiveInterpreterActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,VoipLabActivity::class.java))},{text->HistoryHandoff.clear();if(text.isNotBlank())HistoryHandoff.offer(text);startActivity(Intent(this,HistoryActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WhisperActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,WebRtcActivity::class.java))},{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}} ,{stopDictation();stopPreview();startActivity(Intent(this,PocketVoiceActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,CompatibilityActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PrivateApiActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,PhrasebookActivity::class.java))},{stopDictation();stopPreview();startActivity(Intent(this,LocalDocumentActivity::class.java))},overlayAllowed,manualFallbackRequest,::openSetup,setupRevision,::manualCaption,::manualFallback,::openGuide,{stopDictation();stopPreview();startActivity(Intent(this,NativeCaptionActivity::class.java))})
+            vm.pendingSharedText?.let { incoming ->
+                AlertDialog(
+                    onDismissRequest = { vm.pendingSharedText = null },
+                    title = { Text("Abrir texto compartido") },
+                    text = { Text("Puedes revisar el texto en el traductor antes de solicitar una traducción.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.input(incoming)
+                            vm.pendingSharedText = null
+                            manualFallback()
+                        }) { Text("Revisar texto") }
+                    },
+                    dismissButton = { TextButton(onClick = { vm.pendingSharedText = null }) { Text("Cancelar") } }
+                )
+            }
             if(overlayHelp)OverlayPermissionHelp(overlayNotice,{overlayHelp=false},
                 {openOverlaySettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)},
                 {openOverlaySettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)},::manualFallback)
         } }
-        if(savedInstanceState==null&&!SetupStore(this).completed())openSetup()
+        if(savedInstanceState==null && vm.pendingSharedText==null && intent.action!=OPEN_MANUAL_TRANSLATOR && !SetupStore(this).completed())openSetup()
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(HAD_PENDING_SHARED_TEXT, vm.pendingSharedText != null)
+    }
+
     private fun overlay() {
         overlayAllowed=Settings.canDrawOverlays(this)
         overlayNotice=""
@@ -102,14 +162,20 @@ class MainActivity:ComponentActivity() {
             overlayNotice="No se pudo abrir esta pantalla. Busca Call Interpreter en Ajustes → Aplicaciones."
         }
     }
-    private fun manualFallback(){
+    private fun manualFallback(languages: ManualTranslatorHandoff.LanguagePair? = null){
         overlayHelp=false
         stopDictation();stopPreview()
         // Do not discard an active session just to navigate to the workspace.
-        if(!vm.state.active&&vm.state.mode!=Mode.PHONE_COMPANION){
-            val input=vm.state.input
-            vm.setMode(Mode.PHONE_COMPANION)
-            if(input.isNotBlank())vm.input(input)
+        if (!vm.state.active && !vm.state.busy) {
+            if (vm.state.mode != Mode.PHONE_COMPANION) {
+                val input = vm.state.input
+                vm.setMode(Mode.PHONE_COMPANION)
+                if (input.isNotBlank()) vm.input(input)
+            }
+            if (languages != null) {
+                if (vm.state.source != languages.source) vm.setSource(languages.source)
+                if (vm.state.native != languages.target) vm.setNative(languages.target)
+            }
         }
         manualFallbackRequest++
     }
@@ -150,7 +216,7 @@ private fun OverlayPermissionHelp(notice:String,onDismiss:()->Unit,onAppInfo:()-
             Text("Android requiere autorización expresa para mostrar el panel sobre otras aplicaciones.")
             if(android.os.Build.VERSION.SDK_INT>=35){
                 Text("En Android 15 o posterior, los APK instalados desde archivos pueden tener este ajuste restringido.")
-                Text("Si el interruptor aparece en gris, abre Información de la aplicación. En el menú de tres puntos, revisa si aparece «Permitir ajustes restringidos». Concédelo solo si confías en esta aplicación y deseas usar el panel.")
+                Text("Si el sistema restringe el permiso, sigue con el traductor manual o usa PiP o pantalla dividida si el dispositivo lo permite.")
                 OutlinedButton(onClick=onAppInfo,modifier=Modifier.fillMaxWidth()){Text("Información de la aplicación")}
             }
             Text("Después, revisa el permiso «Mostrar sobre otras aplicaciones». Si el dispositivo lo impide, usa el traductor manual o la pantalla dividida cuando Android lo permita. No hace falta desactivar Play Protect.")
@@ -184,7 +250,7 @@ internal fun LanguagePicker(label:String,value:String,onSelect:(String)->Unit,al
 }
 @Composable
 private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:(String)->Unit,
-    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit,setupRevision:Int,openManualCaption:(String,String,String)->Unit) {
+    preview:(String,String)->Boolean,stopPreview:()->Unit,startDictation:(Speaker)->Unit,stopDictation:()->Unit,dictationStatus:String,openLive:()->Unit,openVoip:()->Unit,openHistory:(String)->Unit,openWhisper:()->Unit,openWebRtc:()->Unit,openSip:(String)->Unit,openPocket:()->Unit,openCompatibility:()->Unit,openPrivateApi:()->Unit,openPhrases:()->Unit,openDocuments:()->Unit,overlayAllowed:Boolean,manualFallbackRequest:Int,openSetup:()->Unit,setupRevision:Int,openManualCaption:(String,String,String)->Unit,openManualTranslator:()->Unit,openGuide:()->Unit,openNativeCaption:()->Unit) {
     val s=vm.state
     var page by rememberSaveable { mutableIntStateOf(if(s.input.isNotBlank())1 else 0) }
     LaunchedEffect(manualFallbackRequest){if(manualFallbackRequest>0)page=1}
@@ -217,18 +283,34 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                 Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Text("TU VOZ, SIN FRONTERAS",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)
                     Text("Habla en tu idioma.",style=MaterialTheme.typography.headlineLarge,color=MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Interpreta conversaciones, traduce texto y prepara respuestas. Procesamiento local cuando los modelos están disponibles.")
+                    Text("Traduce texto y conversaciones propias. Las llamadas normales dependen de las funciones del sistema.")
                     Button(onClick={stopDictation();stopPreview();page=1},modifier=Modifier.fillMaxWidth()){Text(if(s.active)"Volver a mi traducción" else "Traducir ahora")}
                 }
             }
+            FeatureTile("¿Te han llamado en otro idioma?","Consulta opciones para llamadas normales y cómo probar la traducción",R.drawable.ic_ci_call,openGuide)
             SectionHeading("Conversaciones","Elige la modalidad que necesitas")
-            if(!BuildConfig.STRICT_OFFLINE)FeatureTile("Llamada traducida","VoIP propia · subtítulos en ambos idiomas",R.drawable.ic_ci_call,openVoip)
+            if(!BuildConfig.STRICT_OFFLINE)FeatureTile("Llamada VoIP propia","Requiere otra instancia y relay · subtítulos locales",R.drawable.ic_ci_call,openVoip)
             FeatureTile("Interpretación presencial","Reconocimiento continuo en el dispositivo",R.drawable.ic_ci_mic,openLive)
-            FeatureTile("Google Teléfono",if(overlayAllowed)"Panel manual disponible · sin captura de llamadas" else "Panel manual · permiso pendiente o restringido",R.drawable.ic_ci_translate,openOverlay)
+            FeatureTile("Subtítulos de llamadas (experimental)","Prueba local con Live Caption, sin capturar audio",R.drawable.ic_ci_translate,openNativeCaption)
+            FeatureTile("Teléfono normal","Guía de traducción del sistema · sin captura de llamadas SIM",R.drawable.ic_ci_translate,openGuide)
             SectionHeading("Sin conexión","Herramientas disponibles según tu edición y modelos")
             FeatureTile("Frases esenciales","Repertorio integrado en seis idiomas",R.drawable.ic_ci_translate,openPhrases)
             FeatureTile("Documentos y subtítulos","Traduce archivos TXT y SRT",R.drawable.ic_ci_file,openDocuments)
             FeatureTile("Estado del dispositivo","Consulta motores, modelos y compatibilidad",R.drawable.ic_ci_settings,openCompatibility)
+        }
+        if(page==4){
+            SectionHeading("Llamadas","Elige entre telefonía del sistema y llamadas propias.")
+            CallStatePanel("Teléfono normal / Google Teléfono","No se traduce automáticamente desde Call Interpreter. Consulta las opciones nativas de tu dispositivo.",false)
+            FeatureTile("Traducir subtítulos nativos (prueba)","Comprueba si el sistema comparte una vista de Live Caption",R.drawable.ic_ci_translate,openNativeCaption)
+            FeatureTile("Ayuda para llamadas normales","Subtítulos instantáneos y traducción del sistema",R.drawable.ic_ci_call,openGuide)
+            FeatureTile("Asistente manual","Escribe, traduce y muestra la traducción en PiP",R.drawable.ic_ci_translate,openManualTranslator)
+            FeatureTile("Panel de superposición",if(overlayAllowed)"Autorizado · solo texto manual" else "Permiso opcional · alternativa PiP disponible",R.drawable.ic_ci_translate,openOverlay)
+            if(!BuildConfig.STRICT_OFFLINE){
+                FeatureTile("VoIP propia","Dos instancias, relay privado y modelos preparados",R.drawable.ic_ci_call,openVoip)
+                FeatureTile("WebRTC","Laboratorio de voz propia · sin traducción nativa",R.drawable.ic_ci_call,openWebRtc)
+            }
+            FeatureTile("Probar traducción","Prueba real de texto EN/ES y guía de voz",R.drawable.ic_ci_mic,openGuide)
+            FeatureTile("Configuración y permisos","Idiomas, modelos y autorizaciones",R.drawable.ic_ci_settings,openSetup)
         }
         if(page==1){
         SectionHeading("Traducir","Selecciona idiomas y revisa cada mensaje antes de utilizarlo.")
@@ -239,7 +321,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         Card { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ui_modality),style=MaterialTheme.typography.titleMedium)
             Mode.entries.filter{!BuildConfig.STRICT_OFFLINE||it!=Mode.VOIP}.forEach { mode ->
-                Row { RadioButton(selected=s.mode==mode,onClick={ stopDictation();stopPreview();vm.setMode(mode); consent=false }); Text(when(mode) {
+                Row { RadioButton(selected=s.mode==mode,onClick={ if (s.mode != mode) { stopDictation();stopPreview();vm.setMode(mode);consent=false } }); Text(when(mode) {
                     Mode.PHONE_COMPANION -> "Google Teléfono · texto manual"
                     Mode.FACE_TO_FACE -> "Presencial · texto manual"
                     Mode.VOIP -> "VoIP · laboratorio app a app"
@@ -290,7 +372,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
                     OutlinedButton(onClick={vm.prepare(listOf(packageTag),wifiOnly)},enabled=BuildConfig.MLKIT_INCLUDED&&!BuildConfig.STRICT_OFFLINE&&!s.active&&!s.busy){Text(stringResource(R.string.ui_download))}
                     OutlinedButton(onClick={vm.delete(packageTag)},enabled=BuildConfig.MLKIT_INCLUDED&&!s.active&&!s.busy&&packageTag!="en"){Text(stringResource(R.string.ui_delete))}
                 }
-                OutlinedButton(onClick=vm::refreshModels,enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
+                OutlinedButton(onClick={vm.refreshModels()},enabled=!s.busy){Text(stringResource(R.string.ui_check_models))}
+                if (s.busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = vm::cancelWork) { Text("Cancelar la espera") }
+                }
+                Text(s.message, style = MaterialTheme.typography.bodySmall)
             } }
         }
         } // model settings
@@ -316,9 +403,12 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         SectionHeading("Mensaje","Escribe o dicta el texto que quieres interpretar.")
         OutlinedTextField(value=s.input,onValueChange={stopDictation();vm.input(it)},label={Text(stringResource(R.string.ui_source_text))},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedButton(onClick=vm::detect,enabled=BuildConfig.MLKIT_INCLUDED&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank()){Text(stringResource(R.string.ui_identify))}
+        val distinctLanguages = s.source != s.native
+        val remoteDestination = distinctLanguages || s.extra.any { it != s.source } || s.autoLanguage
+        if (!distinctLanguages) Text("Para traducir tu respuesta, elige un idioma distinto para el interlocutor.")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
-            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
+            Button(onClick={vm.translate(Speaker.REMOTE)},enabled=remoteDestination&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_remote))}
+            Button(onClick={vm.translate(Speaker.LOCAL)},enabled=distinctLanguages&&s.active&&!s.paused&&!s.busy&&s.input.isNotBlank(),modifier=Modifier.weight(1f)){Text(stringResource(R.string.ui_my_reply))}
         }
         if(s.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); OutlinedButton(onClick=vm::cancelWork){Text(stringResource(R.string.ui_cancel_operation))} }
         Text(s.message,style=MaterialTheme.typography.bodyMedium)
@@ -421,6 +511,7 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         }
         if(page==3){
         OutlinedButton(onClick=openSetup,enabled=!s.active&&!s.busy,modifier=Modifier.fillMaxWidth()){Text("Configuración inicial y permisos")}
+        FeatureTile("Ayuda y pruebas","Guías de llamadas, modelos, permisos y diagnóstico",R.drawable.ic_ci_file,openGuide)
         FeatureTile("Compatibilidad","Comprueba los recursos y modelos disponibles",R.drawable.ic_ci_settings,openCompatibility)
         Card{Column(Modifier.padding(12.dp)){
             Text("Preferencias locales",style=MaterialTheme.typography.titleMedium)
@@ -440,8 +531,8 @@ private fun InterpreterScreen(vm:InterpreterViewModel,openOverlay:()->Unit,copy:
         Spacer(Modifier.height(8.dp))
         }
         NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
-            val labels=listOf("Inicio","Traducir","Herramientas","Ajustes")
-            val symbols=listOf(R.drawable.ic_ci_home,R.drawable.ic_ci_translate,R.drawable.ic_ci_tools,R.drawable.ic_ci_settings)
+            val labels=listOf("Inicio","Traducir","Herram.","Ajustes","Llamadas")
+            val symbols=listOf(R.drawable.ic_ci_home,R.drawable.ic_ci_translate,R.drawable.ic_ci_tools,R.drawable.ic_ci_settings,R.drawable.ic_ci_call)
             labels.forEachIndexed{index,label->NavigationBarItem(selected=page==index,onClick={if(page!=index){stopDictation();stopPreview();previewText=null;consent=false;page=index}},icon={Icon(painterResource(symbols[index]),contentDescription=null,modifier=Modifier.size(23.dp))},label={Text(label,style=MaterialTheme.typography.labelSmall)},alwaysShowLabel=true)}
         }
     }

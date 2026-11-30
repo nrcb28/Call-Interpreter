@@ -1,0 +1,35 @@
+name: Set up Android build
+description: Use the pinned Java, Gradle and Android toolchain
+inputs:
+  full:
+    description: Install the Full native toolchain and the verified Pocket runtime
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.11.1'
+    - name: Prepare Android SDK
+      shell: bash
+      env:
+        NATIVE: ${{ inputs.full }}
+      run: |
+        sdk_options=()
+        if [[ "$NATIVE" == "true" ]]; then
+          sdk_options+=(--native)
+        fi
+        bash tools/prepare_android_sdk.sh "${sdk_options[@]}"
+    - name: Fetch and verify Pocket runtime
+      if: inputs.full == 'true'
+      shell: bash
+      run: |
+        mkdir -p app/libs
+        curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+          -o app/libs/sherpa-onnx-2.0.3.aar \
+          https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
+        echo "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50  app/libs/sherpa-onnx-2.0.3.aar" | sha256sum -c -

@@ -56,3 +56,17 @@ Record actual device/OS/model version and pass/fail; never report planned result
 - Whisper direct English: valid multilingual model, non-English audio, silence, incorrect model, output label and cancellation; no MT model needed. TXT/SRT limits, malformed timestamps/markup, preserving untranslated lines, cancellation, local plaintext export and no unintended persistence.
 
 - Llamadas 0.6: simular revisiones rápidas, resultados provisionales retrasados, final, silencio, cambio de turno, pérdidas, mute y síntesis. No mostrar resultado antiguo ni transmitir borrador provisional. Separar carga de sugerencias de subtítulos definitivos. Probar AUTO/VOSK/WHISPER, falta de MT, modo ahorro, Whisper RX directo en inglés y PiP. Verificar traducción con dos dispositivos en LAN privada sin salida a Internet y con TLS válido. Medir latencia E2E independientemente del tiempo de procesamiento mostrado.
+
+## 0.6.6 gates
+- Call help reachable from Home, Calls, Settings; OEM settings intents fail gracefully, strict offline hides official web links. Verify test uses real EN/ES model, absent-model state, cancellation and no network fallback. No simulated test result.
+- VoIP preflight: change languages/engine, return from import, absent ASR, missing MT, direct Whisper English, timeout, model-ready case; never auto-connect, require explicit voice-only acknowledgement if not ready, reset consent on endpoint/code changes. Validate on two devices. Ordinary Google Phone incoming call must not trigger capture or claim live translation.
+
+CallReadinessTest covers absent engine, unknown/absent MT, pending check, ready case, consent and explicit degraded connection. Hardware and runtime readiness can still change after the check.
+
+Native phone guide: ACTION_DIAL explicitly opens Google Phone if available, otherwise default dialer; no phone number, no automatic call, no dialer-role change. Verify native instructions and fallback on non-Pixel Android. Test second-device acoustic interpretation only with informed participants; no claim of cellular capture on the same device.
+
+0.6.8: test native caption opt-in, restricted service denial, inactive and non-call events ignored, metadata-only candidate search, exact package/id and sensitive/editable/password rejection, separate read authorization, PiP exit, lock, call end, expiry, model absent, local text selection ACTION_PROCESS_TEXT, manual reply copy. Candidate IDs intentionally unverified; absence is unsupported, never expand to other app trees or bypass protections. No claim of live compatibility before physical Nothing test.
+
+0.6.9: unit test the pure native caption lifecycle and run API 29/35 emulator smoke tests. Full profile still needs physical phone and model preparation tests. On Nothing Phone (1), verify actual Live Caption call text with a consenting participant, authorization, exact compatible candidate ID, EN→ES model, multiple phrases, clear on hangup/lock/PiP exit, and manual system reply. If no eligible text is exposed, report unsupported; do not broaden service access. No hardware certification from CI.
+
+0.6.10 evidence, package verification, and the physical Nothing Phone (1) test procedure are in [QA_NATIVE_CAPTION.md](QA_NATIVE_CAPTION.md).

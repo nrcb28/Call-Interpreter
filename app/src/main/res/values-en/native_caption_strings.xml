@@ -1,0 +1,4 @@
+<resources>
+    <string name="native_caption_service_name">Call Interpreter · experimental captions</string>
+    <string name="native_caption_service_description">Voluntary test of local translation of Android System Intelligence caption views. Inactive until a visible call session starts; does not read other apps or perform on-screen actions.</string>
+</resources>

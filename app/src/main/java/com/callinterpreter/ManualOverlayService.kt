@@ -78,6 +78,10 @@ class ManualOverlayService:Service() {
             if(input.isEmpty())return@setOnClickListener
             val a=Languages.all[from.selectedItemPosition].tag
             val b=Languages.all[to.selectedItemPosition].tag
+            if (a == b) {
+                status.text = "Elige un idioma de destino distinto del original."
+                return@setOnClickListener
+            }
             job?.cancel();val epoch=++generation;result.text="";status.text="Procesando…"
             job=scope.launch {
                 try {

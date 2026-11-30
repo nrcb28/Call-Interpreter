@@ -1,0 +1,4 @@
+<resources>
+    <string name="native_caption_service_name">Call Interpreter · subtítulos experimentales</string>
+    <string name="native_caption_service_description">Prueba voluntaria de traducción local de vistas de subtítulos de Android System Intelligence. Inactivo hasta iniciar una sesión visible durante una llamada; no lee otras aplicaciones ni realiza acciones en pantalla.</string>
+</resources>

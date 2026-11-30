@@ -10,9 +10,12 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -45,12 +48,26 @@ class CaptionActivity:ComponentActivity(){
         val large=PreferenceStore(this).load().largeCaptions
         setContent{InterpreterTheme {
             Surface(Modifier.fillMaxSize()){
-                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if(mini)8.dp else 16.dp),verticalArrangement=Arrangement.Center){
-                    Text(speaker,style=MaterialTheme.typography.labelMedium)
-                    if(!mini&&original.isNotBlank())Text(original.takeLast(300),style=MaterialTheme.typography.bodyMedium)
-                    Text(translated.ifBlank{"Esperando subtítulos…"}.takeLast(if(mini)180 else 600),fontSize=if(mini)16.sp else if(large)30.sp else 22.sp)
+                val manual = kind == "manual"
+                val message = translated.ifBlank { "Esperando subtítulos…" }
+                val displayed = when {
+                    mini && message.length > 180 && manual -> message.take(179).trimEnd() + "…"
+                    mini && message.length > 180 -> "…" + message.takeLast(179)
+                    !manual && message.length > 600 -> "…" + message.takeLast(599)
+                    else -> message
+                }
+                val content = Modifier.fillMaxSize().safeDrawingPadding()
+                val scrollable = if (mini) content else content.verticalScroll(rememberScrollState())
+                Column(scrollable.padding(if(mini)8.dp else 16.dp),verticalArrangement=Arrangement.Center){
+                    Text(speaker,style=MaterialTheme.typography.labelMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if (!mini && original.isNotBlank()) {
+                        val displayedOriginal = if (!manual && original.length > 300) "…" + original.takeLast(299) else original
+                        Text(displayedOriginal, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(displayed,fontSize=if(mini)16.sp else if(large)30.sp else 22.sp,
+                        maxLines=if(mini)3 else Int.MAX_VALUE,overflow=TextOverflow.Ellipsis)
                     if(!mini){
-                        Text(if(kind=="manual")"Vista de una traducción seleccionada. No capta audio ni texto de otras aplicaciones. No se guarda." else "Solo contenido de esta sesión propia. No se guarda ni se muestra al bloquear el teléfono.")
+                        Text(if(manual)"Si la vista flotante se acorta, ábrela para leer más o consulta la traducción completa en la aplicación." else "Solo contenido de esta sesión propia. No se guarda ni se muestra al bloquear el teléfono.")
                         if(packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
                             Button(onClick={
                                 val entered=runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}.getOrDefault(false)
