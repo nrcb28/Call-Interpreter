@@ -113,10 +113,10 @@ jobs:
           heap-size: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '512M' || '' }}
           emulator-options: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '-no-window -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -show-kernel' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
-          pre-emulator-launch-script: |
-            if [[ "$TEST_API_LEVEL" == *.* ]]; then
-              grep -Fx "target=android-$TEST_API_LEVEL" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.ini"
-            fi
+          pre-emulator-launch-script: >-
+            case "$TEST_API_LEVEL" in
+            *.*) grep -Fx "target=android-$TEST_API_LEVEL" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.ini" || exit 1 ;;
+            esac;
             adb start-server
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Upload instrumentation reports
