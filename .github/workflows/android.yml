@@ -87,9 +87,24 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Start ADB before launching the emulator
-        run: adb start-server
+      - name: Install command-line tools for minor API identifiers
+        if: matrix.api == '36.1' || matrix.api == '37.0'
+        run: |
+          sdk="$ANDROID_HOME"
+          tools="$sdk/cmdline-tools/22.0"
+          # Older avdmanager versions write target=android-0 for identifiers such as 37.0.
+          # The emulator action prepends cmdline-tools/latest, so select the pinned tools there.
+          JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" \
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install 'cmdline-tools;22.0'
+          test -x "$tools/bin/avdmanager"
+          if [[ ! "$sdk/cmdline-tools/latest" -ef "$tools" ]]; then
+            mv "$sdk/cmdline-tools/latest" "$RUNNER_TEMP/android-cmdline-tools-original"
+            ln -s "$tools" "$sdk/cmdline-tools/latest"
+          fi
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --version
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_API_LEVEL: ${{ matrix.api }}
         with:
           api-level: ${{ matrix.api }}
           arch: ${{ matrix.arch }}
@@ -98,6 +113,11 @@ jobs:
           heap-size: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '512M' || '' }}
           emulator-options: ${{ (matrix.api == '36.1' || matrix.api == '37.0') && '-no-window -gpu software -no-snapshot -noaudio -no-boot-anim -no-metrics -show-kernel' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
+          pre-emulator-launch-script: |
+            if [[ "$TEST_API_LEVEL" == *.* ]]; then
+              grep -Fx "target=android-$TEST_API_LEVEL" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.ini"
+            fi
+            adb start-server
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Upload instrumentation reports
         if: always()
