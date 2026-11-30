@@ -81,6 +81,42 @@ class NativeCaptionLifecycleTest{
         assertTrue(m.state.status.contains("en esta prueba"))
     }
 
+    @Test fun probeCountsOnlyDuringConsentAndCanBeReviewedAfterExpiry() {
+        var time = 0L
+        val m = NativeCaptionLifecycle { time }
+        val noSource = NativeCaptionProbeObservation.NO_SOURCE
+        m.connected(true)
+        m.observeProbe(noSource)
+        assertNull(m.state.probeCounts)
+        m.probe()
+        assertEquals(emptyMap(), m.state.probeCounts)
+        m.observeProbe(noSource)
+        time = 90_000
+        m.observeProbe(noSource)
+        assertEquals(0, m.state.phase)
+        assertEquals(mapOf(noSource to 1), m.state.probeCounts)
+        assertTrue(m.state.candidates.isEmpty())
+        assertEquals("", m.state.caption)
+        m.stop()
+        assertNull(m.state.probeCounts)
+    }
+
+    @Test fun probeCountsAreDiscardedWhenTranslationStartsOrPhoneLocks() {
+        val m = NativeCaptionLifecycle { 0 }
+        m.connected(true)
+        m.probe()
+        m.observeProbe(NativeCaptionProbeObservation.ELIGIBLE)
+        m.candidate(id)
+        m.arm(id)
+        m.observeProbe(NativeCaptionProbeObservation.ELIGIBLE)
+        assertNull(m.state.probeCounts)
+        m.stop()
+        m.probe()
+        m.observeProbe(NativeCaptionProbeObservation.NON_TEXT_EVENT)
+        m.valid(inCall = true, locked = true)
+        assertNull(m.state.probeCounts)
+    }
+
     @Test fun selectedViewInAnotherWindowStopsWithoutReadingText() {
         val m = NativeCaptionLifecycle { 0 }
         m.connected(true); m.probe(); m.candidate(id); m.arm(id)

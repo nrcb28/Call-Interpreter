@@ -1,6 +1,6 @@
 # Call Interpreter
 
-Android 10 y posteriores · Kotlin / Compose · Full 0.6.12-alpha
+Android 10 y posteriores · Kotlin / Compose · Full 0.6.13-alpha
 
 Implementación incremental de la especificación v6.0 (29/11/2026). **No es una versión final ni un marcador telefónico.** Google Teléfono conserva la llamada; Android no concede su audio remoto a esta app.
 

@@ -3,6 +3,7 @@ package com.callinterpreter
 import android.os.SystemClock
 import com.callinterpreter.core.NativeCaptionCandidate
 import com.callinterpreter.core.NativeCaptionLifecycle
+import com.callinterpreter.core.NativeCaptionProbeObservation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -26,6 +27,7 @@ internal object NativeCaptionSession {
 
     fun connected(value:Boolean)=update{lifecycle.connected(value)}
     fun probe()=update{lifecycle.probe()}
+    fun observeProbe(observation: NativeCaptionProbeObservation) = update { lifecycle.observeProbe(observation) }
     fun candidate(candidate: NativeCaptionCandidate) = update { lifecycle.candidate(candidate) }
     fun arm(candidate: NativeCaptionCandidate) = update { lifecycle.arm(candidate) }
     fun accept(candidate: NativeCaptionCandidate, readText: () -> CharSequence?) =

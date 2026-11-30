@@ -38,7 +38,7 @@ class MainActivity:ComponentActivity() {
     private fun reviewIntent(incoming: Intent) {
         vm.pendingSharedText = null
         if (incoming.action == OPEN_MANUAL_TRANSLATOR) {
-            manualFallback()
+            manualFallback(ManualTranslatorHandoff.take(incoming))
             return
         }
         if (incoming.type != "text/plain") return
@@ -162,14 +162,20 @@ class MainActivity:ComponentActivity() {
             overlayNotice="No se pudo abrir esta pantalla. Busca Call Interpreter en Ajustes → Aplicaciones."
         }
     }
-    private fun manualFallback(){
+    private fun manualFallback(languages: ManualTranslatorHandoff.LanguagePair? = null){
         overlayHelp=false
         stopDictation();stopPreview()
         // Do not discard an active session just to navigate to the workspace.
-        if(!vm.state.active&&vm.state.mode!=Mode.PHONE_COMPANION){
-            val input=vm.state.input
-            vm.setMode(Mode.PHONE_COMPANION)
-            if(input.isNotBlank())vm.input(input)
+        if (!vm.state.active && !vm.state.busy) {
+            if (vm.state.mode != Mode.PHONE_COMPANION) {
+                val input = vm.state.input
+                vm.setMode(Mode.PHONE_COMPANION)
+                if (input.isNotBlank()) vm.input(input)
+            }
+            if (languages != null) {
+                if (vm.state.source != languages.source) vm.setSource(languages.source)
+                if (vm.state.native != languages.target) vm.setNative(languages.target)
+            }
         }
         manualFallbackRequest++
     }

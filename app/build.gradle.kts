@@ -52,8 +52,8 @@ android {
         // One APK for both 32-bit and 64-bit Android userspace.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") }
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.6.12-alpha"
+        versionCode = 19
+        versionName = "0.6.13-alpha"
         buildConfigField("boolean","STRICT_OFFLINE",strictOffline.toString())
         buildConfigField("boolean","MLKIT_INCLUDED",enableMlKit.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

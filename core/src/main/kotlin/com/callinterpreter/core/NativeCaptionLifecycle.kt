@@ -4,12 +4,17 @@ import java.security.MessageDigest
 
 data class NativeCaptionCandidate(val windowId: Int, val viewId: String)
 
+enum class NativeCaptionProbeObservation {
+    NON_TEXT_EVENT, NO_SOURCE, NO_VIEW_ID, REJECTED, ELIGIBLE
+}
+
 data class NativeCaptionState(
     val connected: Boolean = false,
     val phase: Int = 0,
     val epoch: Long = 0,
     val expires: Long = 0,
     val candidates: List<NativeCaptionCandidate> = emptyList(),
+    val probeCounts: Map<NativeCaptionProbeObservation, Int>? = null,
     val selected: NativeCaptionCandidate? = null,
     val caption: String = "",
     val captionGeneration: Long = 0,
@@ -25,6 +30,7 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
         const val FIRST_CAPTION_MS = 30_000L
         const val SESSION_MS = 600_000L
         const val MAX_CANDIDATES = 12
+        const val MAX_EVENTS_PER_REASON = 9_999
     }
 
     var state = NativeCaptionState()
@@ -40,7 +46,8 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
     fun valid(inCall: Boolean, locked: Boolean): Boolean {
         if (state.phase == 0) return false
         if (!state.connected || !inCall || locked) {
-            stop("Llamada finalizada o dispositivo bloqueado.")
+            val message = "Llamada finalizada o dispositivo bloqueado."
+            if (!locked && !inCall && state.connected) finishAttempt(message) else stop(message)
             return false
         }
         return refresh()
@@ -49,7 +56,7 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
     private fun refresh(): Boolean {
         val time = now()
         if (time >= state.expires) {
-            stop(when {
+            finishAttempt(when {
                 state.phase == 1 && state.candidates.isNotEmpty() -> "Búsqueda agotada sin confirmar una vista."
                 state.phase == 1 -> "No se detectó una vista compatible en esta prueba. Puedes usar el traductor manual."
                 state.revision == 0L -> "La vista seleccionada no entregó texto durante la prueba. Puedes usar el traductor manual."
@@ -71,8 +78,18 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
         if (!state.connected || state.phase != 0) return
         state = NativeCaptionState(
             connected = true, phase = 1, epoch = state.epoch + 1, expires = now() + PROBE_MS,
+            probeCounts = emptyMap(),
             status = "Buscando identificadores de subtítulos durante la llamada."
         )
+    }
+
+    fun observeProbe(observation: NativeCaptionProbeObservation) {
+        if (!active(1)) return
+        val counts = state.probeCounts ?: return
+        val previous = counts[observation] ?: 0
+        if (previous < MAX_EVENTS_PER_REASON) {
+            state = state.copy(probeCounts = counts + (observation to (previous + 1)))
+        }
     }
 
     fun candidate(candidate: NativeCaptionCandidate) {
@@ -89,7 +106,7 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
         sessionDeadline = startedAt + SESSION_MS
         state = state.copy(
             phase = 2, epoch = state.epoch + 1, expires = startedAt + FIRST_CAPTION_MS,
-            selected = candidate, status = "Esperando el primer subtítulo autorizado durante un máximo de 30 segundos."
+            selected = candidate, probeCounts = null, status = "Esperando el primer subtítulo autorizado durante un máximo de 30 segundos."
         )
     }
 
@@ -128,6 +145,12 @@ class NativeCaptionLifecycle(private val now: () -> Long) {
 
     fun mayPublish(epoch: Long, revision: Long) =
         active(2) && state.epoch == epoch && state.revision == revision && state.caption.isNotEmpty()
+
+    private fun finishAttempt(message: String) {
+        val report = state.probeCounts
+        stop(message)
+        state = state.copy(probeCounts = report)
+    }
 
     fun stop(message: String = "Sesión detenida.") {
         sessionDeadline = 0L

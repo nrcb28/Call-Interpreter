@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      APK_NAME: Call-Interpreter-0.6.12-full-alpha
+      APK_NAME: Call-Interpreter-0.6.13-full-alpha
     steps:
       - uses: actions/checkout@v4
         with:
