@@ -6,6 +6,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from anyio import CancelScope
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
@@ -146,11 +147,15 @@ async def endpoint(ws: WebSocket) -> None:
             except (WebSocketDisconnect, RuntimeError, OSError, asyncio.TimeoutError):
                 pass
     finally:
-        for task in tasks:
-            task.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
-        await leave(room_id, room, peer)
+        # A cancelled ASGI scope must still retire the room and notify the peer.
+        with CancelScope(shield=True):
+            for task in tasks:
+                task.cancel()
+            try:
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)
+            finally:
+                await leave(room_id, room, peer)
 
 async def health(_request):
     return JSONResponse({"status": "ok", "protocol": 1})
