@@ -7,7 +7,7 @@ object LocalTextDocument {
     const val MAX_BYTES=65536
     const val MAX_LINES=500
     const val MAX_LINE=2000
-    private val timing=Regex("""\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}""")
+    private val timing=Regex("""\d{2}:[0-5]\d:[0-5]\d,\d{3} --> \d{2}:[0-5]\d:[0-5]\d,\d{3}""")
     fun parse(text:String,kind:LocalDocumentKind):List<DocumentLine>{
         require(text.toByteArray(Charsets.UTF_8).size<=MAX_BYTES)
         val lines=text.removePrefix("\uFEFF").replace("\r\n","\n").replace('\r','\n').split('\n')
@@ -22,7 +22,13 @@ object LocalTextDocument {
             }
             when(state){
                 0->{require(line.matches(Regex("[0-9]{1,9}")));result.add(DocumentLine(line,false));state=1}
-                1->{require(timing.matches(line));result.add(DocumentLine(line,false));state=2}
+                1 -> {
+                    require(timing.matches(line))
+                    // Fixed-width timestamps sort chronologically, including milliseconds.
+                    require(line.substringBefore(" --> ") < line.substringAfter(" --> "))
+                    result.add(DocumentLine(line,false))
+                    state = 2
+                }
                 else->{require(!line.contains("-->")&&!line.contains('<')&&!line.contains('>'));result.add(DocumentLine(line,true));state=3}
             }
         }
